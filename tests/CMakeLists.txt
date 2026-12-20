@@ -2,7 +2,8 @@ juce_add_console_app(shapershell_tests PRODUCT_NAME "shapershell_tests")
 target_sources(shapershell_tests PRIVATE
     smoke_test.cpp
     state_wrap_test.cpp
-    hosted_shaperbox_test.cpp)
+    hosted_shaperbox_test.cpp
+    colour_cube_test.cpp)
 target_compile_definitions(shapershell_tests PRIVATE
     JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_PLUGINHOST_AU=1 JUCE_PLUGINHOST_VST3=1
     SHAPERSHELL_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures"

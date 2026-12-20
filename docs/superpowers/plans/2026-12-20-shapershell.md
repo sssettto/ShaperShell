@@ -283,7 +283,7 @@
 ### Task 15: Themes
 
 **Files:**
-- Create: `src/core/Theme.h/.cpp`, `src/ui/ThemeEditor.h/.cpp`, `resources/themes/Original.json`, two more built-in theme JSONs, `tests/theme_test.cpp`
+- Create: `src/core/Theme.h/.cpp`, `src/ui/ThemeEditor.h/.cpp`, `resources/themes/Original.json`, `resources/themes/Light.json`, one more built-in theme JSON, `tests/theme_test.cpp`
 - Modify: `src/ui/LookAndFeel.*`, `src/plugin/PluginEditor.*`
 
 **Interfaces:**
@@ -300,8 +300,11 @@
   MemoryBlock shapershell::buildCube(const Theme&, int size = 32);   // RGBA float, CIColorCube order
   ```
 
-- [ ] **Step 1:** Tests: `buildCube(Original)` is the identity (every lattice point within 1/255); a slot's original colour maps to its target within 2/255; a colour far from every slot (distance > 0.3 in RGB) is unchanged within 2/255; the colour halfway between two slot originals maps between their two targets (each channel within the targets' range ± 2/255); built-in "Original" cannot be renamed or trashed; `setActive` notifies a second listener in the same process; the active theme persists across a new `ThemeStore`. Run, expect FAIL.
-- [ ] **Step 2:** Implement. Cube algorithm: for each lattice colour `c`, output = `c + Σ wᵢ·(mappedᵢ − originalᵢ)` over mapped slots, with `wᵢ = exp(−‖c − originalᵢ‖² / (2·0.08²))` normalized so `Σ wᵢ ≤ 1`, clamped to [0,1].
+- [ ] **Step 1:** Tests: a theme mapping the background slot to white and the text slot to near-black makes the grey halfway between ShaperBox's background and text map to a grey halfway between white and near-black (within 3/255), i.e. no halos under a light theme; `buildCube(Original)` is the identity (every lattice point within 1/255); a slot's original colour maps to its target within 2/255; a colour far from every slot (distance > 0.3 in RGB) is unchanged within 2/255; the colour halfway between two slot originals maps between their two targets (each channel within the targets' range ± 2/255); built-in "Original" cannot be renamed or trashed; `setActive` notifies a second listener in the same process; the active theme persists across a new `ThemeStore`. Run, expect FAIL.
+- [ ] **Step 2:** Implement. Cube algorithm, per lattice colour `c`:
+  - Neutral part: the neutral slots (saturation < 0.15) sorted by lightness form a ramp, with implicit end points black → black and white → white unless a slot covers them. `n(c)` = the colour found by interpolating linearly between the two ramp slots whose originals bracket `c`'s lightness, using their mapped colours (an unmapped slot maps to its original).
+  - Accent part: for saturated slots, `wᵢ = exp(−d(c, originalᵢ)² / (2·0.12²))` with `d` measured in hue/saturation (hue wraps), and `a(c) = Σ wᵢ·(mappedᵢ − originalᵢ)` scaled by `c`'s brightness relative to originalᵢ.
+  - Output = mix of `n(c)` and `c + a(c)` by `c`'s saturation (0 → neutral part only, ≥ 0.4 → accent part only), clamped to [0,1].
 - [ ] **Step 3:** Theme editor (opened from a palette button in the browser header): slot list with swatch, colour picker and "original" toggle, live preview, save / rename / duplicate / move to Trash (confirm). `LookAndFeel` draws the browser from the active theme. `PluginEditor` sets `EditorRecolour` from `buildCube(active)` unless Task 4 recorded "browser only".
 - [ ] **Step 4:** Manual check with the user: switch themes with two ShaperShell instances open (both follow), edit a slot (live), reopen Ableton (theme kept), ShaperBox editing unaffected. Record.
 - [ ] **Step 5:** Commit `feat(ui): themes`.

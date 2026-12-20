@@ -1,5 +1,6 @@
 #pragma once
 #include "PluginProcessor.h"
+#include "host/EditorRecolour.h"
 
 namespace shapershell
 {
@@ -16,5 +17,6 @@ private:
     void componentMovedOrResized (juce::Component&, bool wasMoved, bool wasResized) override;
     PluginProcessor& proc;
     std::unique_ptr<juce::AudioProcessorEditor> inner;
+    host::EditorRecolour recolour;
 };
 }

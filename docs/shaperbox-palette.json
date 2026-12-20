@@ -1,0 +1,23 @@
+[
+  { "id": "background",        "rgb": "#0f0f12", "where": "editor and browser background" },
+  { "id": "panel",             "rgb": "#1e1e22", "where": "panels, module bar" },
+  { "id": "panel-dark",        "rgb": "#18181c", "where": "preset list background" },
+  { "id": "panel-raised",      "rgb": "#2e2e32", "where": "buttons, raised panels" },
+  { "id": "grid",              "rgb": "#38383b", "where": "editor grid lines, header bar" },
+  { "id": "grid-strong",       "rgb": "#46464a", "where": "borders, major grid lines" },
+  { "id": "text",              "rgb": "#f5f5f5", "where": "headings, preset names" },
+  { "id": "text-dim",          "rgb": "#aeaeb2", "where": "labels, secondary text" },
+  { "id": "accent",            "rgb": "#ec7a12", "where": "ShaperBox logo, selection outline, master mix" },
+  { "id": "module-time",       "rgb": "#7ac943", "where": "Time tab and wave line; also a module dot" },
+  { "id": "module-time-dark",  "rgb": "#5c9436", "where": "Time wave fill/hatch" },
+  { "id": "module-filter",     "rgb": "#3294c6", "where": "Filter tab" },
+  { "id": "module-volume",     "rgb": "#bfa228", "where": "Volume tab" },
+  { "id": "module-pan",        "rgb": "#af3b1c", "where": "Pan tab" },
+  { "id": "module-reverb",     "rgb": "#50a05c", "where": "Reverb tab" },
+  { "id": "module-comp",       "rgb": "#b25510", "where": "Comp tab" },
+  { "id": "dot-blue",          "rgb": "#47acf5", "where": "module dots in preset list" },
+  { "id": "dot-yellow",        "rgb": "#ffe12e", "where": "module dots in preset list" },
+  { "id": "dot-red",           "rgb": "#e85c38", "where": "module dots in preset list" },
+  { "id": "dot-green",         "rgb": "#44e274", "where": "module dots in preset list" },
+  { "id": "dot-magenta",       "rgb": "#dd3aef", "where": "module dots in preset list" }
+]

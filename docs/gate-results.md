@@ -53,3 +53,10 @@ ShaperBox vs. a second ShaperBox instance also gives 0 for presets without the N
 
 ### In Ableton, with the user (PASSED)
 2026-12-20: the user tested ShaperShell in Ableton Live 12 (editor and licence, shape editing, sidechain-triggered HEADPHONE preset, MIDI triggering, window following ShaperBox's scale, VST3 version) and reported: "seems to work!".
+
+## Gate 3: theming check (2026-12-20) — PASSED
+
+- `EditorRecolour` attaches a `CIColorCube` filter (`layerUsesCoreImageFilters`) to every native subview of ShaperShell's editor peer, i.e. ShaperBox's editor view.
+- With the test cube (all hues rotated 180°), the user opened ShaperShell in Ableton and sent a screenshot: ShaperBox's editor was recoloured (orange logo → cyan, Time green → purple, greys unchanged). User: "looks like it worked". Editing and animation were not reported on separately; Task 15's manual check covers them again.
+- Palette measured from two user screenshots (browser and Time editor) with `tools/palette.py`: `docs/shaperbox-palette.json` (21 slots).
+- Result: theming applies to ShaperBox's editor (not browser-only).

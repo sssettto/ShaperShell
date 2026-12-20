@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "host/ColourCube.h"
 
 namespace shapershell
 {
@@ -12,6 +13,13 @@ PluginEditor::PluginEditor (PluginProcessor& p) : AudioProcessorEditor (p), proc
         addAndMakeVisible (*inner);
         inner->addComponentListener (this);
         setSize (inner->getWidth(), inner->getHeight());
+
+        // Theming check (gate 3): while ~/Music/ShaperShell/test-recolour exists,
+        // ShaperBox's editor is shown with every hue rotated by 180 degrees.
+        recolour.attach (*this);
+        if (juce::File::getSpecialLocation (juce::File::userMusicDirectory)
+                .getChildFile ("ShaperShell/test-recolour").existsAsFile())
+            recolour.setCube (host::hueRotationCube (32, 180.0f), 32);
     }
     else
         setSize (480, 200);
