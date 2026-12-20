@@ -15,6 +15,7 @@ namespace shapershell::host
         void attach (juce::Component& editorRoot);        // the component whose peer holds the plugin view
         void setCube (const juce::MemoryBlock& rgbaFloatCube, int size);   // empty cube = no filter
         void detach();
+        void exclude (juce::Component* overlay) { excluded = overlay; }   // ShaperShell's own view, left as is
         int numViewsFiltered() const { return filtered; }
 
     private:
@@ -25,5 +26,6 @@ namespace shapershell::host
         int cubeSize = 0;
         int filtered = 0;
         void* lastRootView = nullptr;
+        juce::Component::SafePointer<juce::Component> excluded;
     };
 }

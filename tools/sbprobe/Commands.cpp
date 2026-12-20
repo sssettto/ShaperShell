@@ -3,6 +3,8 @@
 #include "host/StateWrap.h"
 #include "plugin/PluginProcessor.h"
 #include "ui/BrowserPanel.h"
+#include "plugin/PluginEditor.h"
+#include "host/NativeOverlay.h"
 #include "core/ShaperShellState.h"
 #include <CoreFoundation/CoreFoundation.h>
 
@@ -379,7 +381,41 @@ static int uiSnap (const juce::StringArray& a)
     return png.writeImageToStream (img, out) ? 0 : 1;
 }
 
-juce::StringArray commandNames() { return { "list", "getstate", "roundtrip", "nulltest", "makepresets", "uisnap" }; }
+// sbprobe editorwin <seconds> [open]: shows ShaperShell's whole editor (ShaperBox + drawer) in a
+// window for a while, printing its window number so it can be captured with screencapture -l.
+static int editorWin (const juce::StringArray& a)
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    shapershell::PluginProcessor::Options o;
+    o.loader = [] (shapershell::host::HostedShaperBox& h, juce::String& e) { return h.load (shapershell::host::PluginFormat::AU, 44100.0, 512, e); };
+    o.formatName = "au";
+    shapershell::PluginProcessor proc (o);
+    std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
+    juce::DocumentWindow w ("ShaperShell probe", juce::Colours::black, 0);
+    w.setUsingNativeTitleBar (true);
+    w.setContentNonOwned (ed.get(), true);
+    w.setTopLeftPosition (60, 60);
+    w.setVisible (true);
+    if (a.size() > 1 && a[1] == "open")
+        if (auto* pe = dynamic_cast<shapershell::PluginEditor*> (ed.get())) pe->getDrawer().setOpen (true);
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (3000);   // ShaperBox's view appears; the drawer slides out
+    if (auto* pe = dynamic_cast<shapershell::PluginEditor*> (ed.get()))
+    {
+        auto& d = pe->getDrawer();
+        int siblings = 0;
+        const bool front = shapershell::host::overlayIsInFront (d, { 2, 200 }, siblings);   // the handle (the drawer has closed: the mouse is elsewhere)
+        std::cout << "editor " << ed->getWidth() << "x" << ed->getHeight()
+                  << " drawer at " << d.getBounds().toString() << " on desktop " << (int) d.isOnDesktop()
+                  << " other views " << siblings << " drawer in front and hit " << (int) front << std::endl;
+    }
+    auto b = w.getScreenBounds();
+    std::cout << "bounds " << b.getX() << "," << b.getY() << "," << b.getWidth() << "," << b.getHeight() << std::endl;
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (a[0].getIntValue() * 1000);
+    w.clearContentComponent();
+    return 0;
+}
+
+juce::StringArray commandNames() { return { "list", "getstate", "roundtrip", "nulltest", "makepresets", "uisnap", "editorwin" }; }
 
 int run (const juce::String& command, const juce::StringArray& args)
 {
@@ -389,6 +425,7 @@ int run (const juce::String& command, const juce::StringArray& args)
     if (command == "nulltest") return nullTest (args);
     if (command == "makepresets") return makePresets (args);
     if (command == "uisnap") return uiSnap (args);
+    if (command == "editorwin") return editorWin (args);
     std::cerr << "unknown command: " << command << "\n";
     return 2;
 }

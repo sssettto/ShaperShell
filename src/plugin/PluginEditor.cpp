@@ -8,10 +8,8 @@ PluginEditor::PluginEditor (PluginProcessor& p) : AudioProcessorEditor (p), proc
     if (auto* sbInst = proc.shaperBox().instance())
         inner.reset (sbInst->createEditorIfNeeded());
 
-    browser = std::make_unique<ui::BrowserPanel> (proc);
-    addAndMakeVisible (*browser);
-    browser->onWidthChanged = [this] { updateSize(); };
-    proc.onPresetChanged = [this] { browser->presetChanged(); };
+    drawer = std::make_unique<ui::Drawer> (*this, std::make_unique<ui::BrowserPanel> (proc));
+    proc.onPresetChanged = [this] { drawer->panel().presetChanged(); };
 
     if (inner != nullptr)
     {
@@ -20,6 +18,7 @@ PluginEditor::PluginEditor (PluginProcessor& p) : AudioProcessorEditor (p), proc
 
         // Theming check (gate 3): while ~/Music/ShaperShell/test-recolour exists,
         // ShaperBox's editor is shown with every hue rotated by 180 degrees.
+        recolour.exclude (drawer.get());
         recolour.attach (*this);
         if (juce::File::getSpecialLocation (juce::File::userMusicDirectory)
                 .getChildFile ("ShaperShell/test-recolour").existsAsFile())
@@ -30,9 +29,8 @@ PluginEditor::PluginEditor (PluginProcessor& p) : AudioProcessorEditor (p), proc
 
 void PluginEditor::updateSize()
 {
-    if (browser == nullptr) return;
-    const int w = browser->currentWidth() + (inner != nullptr ? inner->getWidth() : 480);
-    const int h = juce::jmax (480, inner != nullptr ? inner->getHeight() : 560);
+    const int w = inner != nullptr ? inner->getWidth() : 520;
+    const int h = inner != nullptr ? inner->getHeight() : 480;
     if (getWidth() == w && getHeight() == h) resized();
     else setSize (w, h);
 }
@@ -40,6 +38,7 @@ void PluginEditor::updateSize()
 PluginEditor::~PluginEditor()
 {
     proc.onPresetChanged = nullptr;
+    drawer->detach();
     if (inner != nullptr)
     {
         inner->removeComponentListener (this);
@@ -54,17 +53,19 @@ void PluginEditor::paint (juce::Graphics& g)
         g.setColour (juce::Colours::white);
         g.drawFittedText ("ShaperBox 3 could not be loaded.\n" + proc.loadError()
                               + "\nAudio is passing through unchanged.",
-                          getLocalBounds().withTrimmedLeft (browser != nullptr ? browser->currentWidth() : 0).reduced (16),
+                          getLocalBounds().withTrimmedLeft (ui::DrawerLogic::kHandle).reduced (16),
                           juce::Justification::centred, 4);
     }
 }
 
 void PluginEditor::resized()
 {
-    const int bw = browser != nullptr ? browser->currentWidth() : 0;
-    if (browser != nullptr) browser->setBounds (0, 0, bw, getHeight());
-    if (inner != nullptr) inner->setTopLeftPosition (bw, 0);
+    if (inner != nullptr) inner->setTopLeftPosition (0, 0);
+    if (drawer != nullptr) drawer->windowChanged();
 }
+
+void PluginEditor::parentHierarchyChanged() { if (drawer != nullptr) drawer->windowChanged(); }
+void PluginEditor::visibilityChanged()      { if (drawer != nullptr) drawer->windowChanged(); }
 
 void PluginEditor::componentMovedOrResized (juce::Component& c, bool, bool wasResized)
 {

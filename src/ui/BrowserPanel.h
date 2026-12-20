@@ -20,15 +20,12 @@ namespace ui
                          public juce::FileDragAndDropTarget
     {
     public:
-        static constexpr int kWidth = 300, kCollapsedWidth = 24;
-
         explicit BrowserPanel (PluginProcessor&);
         ~BrowserPanel() override;
 
-        int currentWidth() const { return collapsed ? kCollapsedWidth : kWidth; }
-        bool isCollapsed() const { return collapsed; }
-        void setCollapsed (bool);
-        std::function<void()> onWidthChanged;
+        std::function<void()> onCloseRequested;            // the close button (the drawer slides away)
+        bool isBusy() const;                                // a menu, dialog or folder chooser is up
+        bool isTyping() const { return search.hasKeyboardFocus (false); }
 
         void presetChanged();   // the processor loaded or restored a preset
 
@@ -82,12 +79,11 @@ namespace ui
 
         Source source = Source::All;
         int sourceIndex = 0, subIndex = -1;
-        bool collapsed = false, dropHighlight = false, loading = true;
+        bool choosing = false, dropHighlight = false, loading = true;
 
         juce::TextEditor search;
         IconButton refreshButton { "Refresh", IconButton::Icon::Refresh },
-                   collapseButton { "Hide the browser", IconButton::Icon::Collapse },
-                   expandButton { "Show the browser", IconButton::Icon::Expand },
+                   collapseButton { "Close the browser", IconButton::Icon::Collapse },
                    randomButton { "Random preset from this list", IconButton::Icon::Dice },
                    prevButton { "Previous preset", IconButton::Icon::Previous },
                    nextButton { "Next preset", IconButton::Icon::Next };

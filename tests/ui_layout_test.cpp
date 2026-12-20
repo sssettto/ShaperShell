@@ -64,3 +64,96 @@ TEST_CASE("the import summary says what was imported, skipped and left out")
     REQUIRE (m.contains ("1 preset imported"));
     REQUIRE (m.contains ("and 20 more"));
 }
+
+#include "ui/DrawerLogic.h"
+
+namespace
+{
+    using DL = ui::DrawerLogic;
+    constexpr int H = 540;
+    const juce::Point<int> edge { 2, 200 }, inDrawer { 150, 200 }, onShaperBox { 600, 200 }, offLeft { -40, 200 };
+}
+
+TEST_CASE("the drawer opens after the pointer rests on the left edge, not before")
+{
+    DL d;
+    d.update (0, edge, H, false, false, false);
+    d.update (200, edge, H, false, false, false);
+    REQUIRE_FALSE (d.isOpen());
+    d.update (260, edge, H, false, false, false);
+    REQUIRE (d.isOpen());
+}
+
+TEST_CASE("passing over the edge, or dragging across it, doesn't open the drawer")
+{
+    DL d;
+    d.update (0, edge, H, false, false, false);
+    d.update (100, onShaperBox, H, false, false, false);
+    d.update (400, edge, H, false, false, false);
+    REQUIRE_FALSE (d.isOpen());                        // the wait starts again
+
+    DL drag;
+    for (int t = 0; t <= 1000; t += 50) drag.update (t, edge, H, true, false, false);
+    REQUIRE_FALSE (drag.isOpen());
+    drag.update (1050, edge, H, false, false, false);  // button released: the wait starts now
+    drag.update (1200, edge, H, false, false, false);
+    REQUIRE_FALSE (drag.isOpen());
+    drag.update (1310, edge, H, false, false, false);
+    REQUIRE (drag.isOpen());
+}
+
+TEST_CASE("the drawer stays open while the pointer is on it and closes shortly after it leaves")
+{
+    DL d;
+    d.open();
+    d.update (0, inDrawer, H, false, false, false);
+    d.update (5000, inDrawer, H, true, false, false);   // clicking inside
+    REQUIRE (d.isOpen());
+    d.update (5100, offLeft, H, false, false, false);
+    d.update (5500, offLeft, H, false, false, false);
+    REQUIRE (d.isOpen());
+    d.update (5650, offLeft, H, false, false, false);
+    REQUIRE_FALSE (d.isOpen());
+}
+
+TEST_CASE("clicking on ShaperBox closes the drawer at once")
+{
+    DL d;
+    d.open();
+    d.update (0, onShaperBox, H, true, false, false);
+    REQUIRE_FALSE (d.isOpen());
+}
+
+TEST_CASE("a menu, dialog or folder chooser keeps the drawer open")
+{
+    DL d;
+    d.open();
+    d.update (0, onShaperBox, H, true, true, false);
+    d.update (3000, offLeft, H, false, true, false);
+    REQUIRE (d.isOpen());
+}
+
+TEST_CASE("while typing a search, leaving doesn't close the drawer but clicking ShaperBox does")
+{
+    DL d;
+    d.open();
+    d.update (0, offLeft, H, false, false, true);
+    d.update (3000, onShaperBox, H, false, false, true);
+    REQUIRE (d.isOpen());
+    d.update (3100, onShaperBox, H, true, false, true);
+    REQUIRE_FALSE (d.isOpen());
+}
+
+TEST_CASE("after closing, the drawer reopens only once the pointer has left the edge and come back")
+{
+    DL d;
+    d.open();
+    d.close();
+    d.update (0, edge, H, false, false, false);
+    d.update (1000, edge, H, false, false, false);
+    REQUIRE_FALSE (d.isOpen());
+    d.update (1100, onShaperBox, H, false, false, false);
+    d.update (1200, edge, H, false, false, false);
+    d.update (1460, edge, H, false, false, false);
+    REQUIRE (d.isOpen());
+}

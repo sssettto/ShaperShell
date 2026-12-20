@@ -50,9 +50,13 @@ void EditorRecolour::apply()
     }
 
     // The hosted plugin's editor is a native subview of our peer's view (JUCE draws its own
-    // components into the peer view itself, so every subview belongs to the plugin).
+    // components into the peer view itself). The browser drawer has a subview too: skip it.
+    NSView* skip = nil;
+    if (excluded != nullptr)
+        if (auto* p = excluded->getPeer()) skip = (NSView*) p->getNativeHandle();
     for (NSView* v in rootView.subviews)
     {
+        if (v == skip) continue;
         v.wantsLayer = YES;
         v.layerUsesCoreImageFilters = YES;
         v.layer.filters = filter != nil ? @[ filter ] : nil;

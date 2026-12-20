@@ -35,14 +35,12 @@ BrowserPanel::BrowserPanel (PluginProcessor& p) : proc (p)
     importButton.onClick = [this] { chooseImportFolder(); };
     importButton.setColour (juce::TextButton::buttonColourId, Palette::current().accent);
     importButton.setColour (juce::TextButton::textColourOffId, Palette::current().bar);
-    collapseButton.onClick = [this] { setCollapsed (true); };
-    expandButton.onClick = [this] { setCollapsed (false); };
+    collapseButton.onClick = [this] { if (onCloseRequested) onCloseRequested(); };
     for (juce::Component* c : { (juce::Component*) &refreshButton, (juce::Component*) &importButton,
                                 (juce::Component*) &collapseButton, (juce::Component*) &viewport,
                                 (juce::Component*) &prevButton, (juce::Component*) &nextButton,
                                 (juce::Component*) &currentLabel, (juce::Component*) &saveButton })
         addAndMakeVisible (c);
-    addChildComponent (expandButton);
 
     viewport.setViewedComponent (&content, false);
     viewport.setScrollBarsShown (true, false);
@@ -89,9 +87,6 @@ BrowserPanel::BrowserPanel (PluginProcessor& p) : proc (p)
     currentLabel.setFont (juce::FontOptions (12.5f));
     currentLabel.setMinimumHorizontalScale (1.0f);
 
-    const auto open = proc.getShellSetting ("panelOpen");
-    collapsed = open.isBool() && ! (bool) open;
-    setCollapsed (collapsed);
     updateFooter();
     refresh (true);
 }
@@ -447,11 +442,13 @@ void BrowserPanel::chooseImportFolder()
     auto start = juce::File ("/Volumes").isDirectory() ? juce::File ("/Volumes")
                                                        : juce::File::getSpecialLocation (juce::File::userHomeDirectory);
     chooser = std::make_unique<juce::FileChooser> ("Choose a bank folder to import", start);
+    choosing = true;
     juce::Component::SafePointer<BrowserPanel> safe (this);
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
                           [safe] (const juce::FileChooser& fc)
     {
         if (safe == nullptr) return;
+        safe->choosing = false;
         auto f = fc.getResult();
         if (f.isDirectory()) safe->startImport (f);
     });
@@ -634,14 +631,9 @@ void BrowserPanel::saveCurrentToBank()
 }
 
 //==============================================================================
-void BrowserPanel::setCollapsed (bool c)
+bool BrowserPanel::isBusy() const
 {
-    collapsed = c;
-    for (auto* child : getChildren()) child->setVisible (child == &expandButton ? collapsed : ! collapsed);
-    proc.setShellSetting ("panelOpen", ! collapsed);
-    if (onWidthChanged) onWidthChanged();
-    resized();
-    repaint();
+    return choosing || juce::ModalComponentManager::getInstance()->getNumModalComponents() > 0;
 }
 
 void BrowserPanel::paint (juce::Graphics& g)
@@ -650,7 +642,6 @@ void BrowserPanel::paint (juce::Graphics& g)
     g.fillAll (p.panel);
     g.setColour (p.line);
     g.drawVerticalLine (getWidth() - 1, 0.0f, (float) getHeight());
-    if (collapsed) return;
     g.drawHorizontalLine (kHeaderHeight - 1, 0.0f, (float) getWidth() - 1);
     g.setColour (p.bar);
     g.fillRect (0, getHeight() - kFooterHeight, getWidth() - 1, kFooterHeight);
@@ -660,11 +651,6 @@ void BrowserPanel::paint (juce::Graphics& g)
 
 void BrowserPanel::resized()
 {
-    if (collapsed)
-    {
-        expandButton.setBounds (0, 8, kCollapsedWidth - 1, 24);
-        return;
-    }
     auto r = getLocalBounds().withTrimmedRight (1);
     auto header = r.removeFromTop (kHeaderHeight).reduced (8, 8);
     collapseButton.setBounds (header.removeFromRight (22));
