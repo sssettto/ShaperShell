@@ -10,7 +10,10 @@ std::unique_ptr<juce::AudioPluginInstance> loadShaperBox (Format f, juce::String
     juce::addDefaultFormatsToManager (fm);
     auto inst = fm.createPluginInstance (d, 44100.0, 512, error);
     if (inst != nullptr)
+    {
+        inst->enableAllBuses();   // before prepareToPlay: VST3 ignores bus changes once prepared
         inst->prepareToPlay (44100.0, 512);
+    }
     return inst;
 }
 

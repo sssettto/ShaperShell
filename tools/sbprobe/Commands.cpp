@@ -202,6 +202,24 @@ static int nullTest (const juce::StringArray& a)
     juce::MemoryBlock blob; fileArg (a[1]).loadFileAsData (blob);
     const double seconds = a[2].getDoubleValue();
     const bool sc = a.contains ("sidechain"), midi = a.contains ("midi");
+    if (a.contains ("nonoise"))
+    {
+        // Switch the (random) Noise module off, re-encode the preset.
+        auto tree = decodeState (blob);
+        for (auto child : tree)
+            if (child.getType().toString() == "NoiseState")
+                for (auto prop : child)
+                    if (prop.getProperty ("id").toString() == "on") prop.setProperty ("value", false, nullptr);
+        juce::MemoryOutputStream raw;
+        tree.writeToStream (raw);
+        juce::MemoryOutputStream out;
+        out.write ("#zip#", 6);   // includes the NUL
+        {
+            juce::GZIPCompressorOutputStream z (out, 9);   // default window bits = zlib format
+            z.write (raw.getData(), raw.getDataSize());
+        }
+        blob = out.getMemoryBlock();
+    }
     auto hf = f == Format::AU ? shapershell::host::PluginFormat::AU : shapershell::host::PluginFormat::VST3;
 
     juce::String err;
@@ -228,6 +246,16 @@ static int nullTest (const juce::StringArray& a)
     }
     shell->setStateInformation (w2.getData(), (int) w2.getSize());
 
+    auto busInfo = [] (juce::AudioPluginInstance& p)
+    {
+        juce::String r;
+        for (int i = 0; i < p.getBusCount (true); ++i)
+            r << "in" << i << "=" << p.getBus (true, i)->getName() << ":" << p.getBus (true, i)->getNumberOfChannels()
+              << (p.getBus (true, i)->isEnabled() ? "" : "(off)") << " ";
+        return r + "totalIn=" + juce::String (p.getTotalNumInputChannels());
+    };
+    if (juce::SystemStats::getEnvironmentVariable ("SBPROBE_BUSES", {}).isNotEmpty())
+        std::cout << "direct: " << busInfo (*direct) << " | other: " << busInfo (*shell) << "\n";
     auto A = render (*direct, seconds, sc, midi);
     auto B = render (*shell, seconds, sc, midi);
     float peak = 0, level = 0;

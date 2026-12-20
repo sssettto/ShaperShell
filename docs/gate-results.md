@@ -44,7 +44,11 @@ Sound-level equivalence with ShaperBox loaded directly is checked by the Gate 2 
 | test, + sidechain clicks + MIDI note per beat | 0 | 0 |
 | SPACELOVE, + sidechain clicks + MIDI note per beat | 0 | 0 |
 
-ShaperBox vs. a second ShaperBox instance also gives 0 (it is deterministic). Note: these presets may not use sidechain/MIDI triggering, so trigger routing is confirmed by the Ableton check below.
+ShaperBox vs. a second ShaperBox instance also gives 0 for presets without the Noise module.
+
+**Trigger presets** (audio-triggered from the sidechain: SPACELOVE HEADPHONE, DEC0DER, RULE34), each run twice with sidechain clicks every 0.5 s and a MIDI note per beat, plus the three presets above: **peak diff 0 in all 24 runs (AU and VST3)**.
+- HEADPHONE and DEC0DER use the Noise module, which is random: ShaperBox differs from *itself* run to run (peak diff ≈ 0.2–0.3). With Noise switched off in the preset (`nonoise`), ShaperBox vs ShaperBox and ShaperBox vs ShaperShell are both bit-exact. So the only differences come from ShaperBox's own random noise.
+- Harness finding: VST3 ignores enabling the sidechain bus after `prepareToPlay`; `sbprobe` now enables buses first (ShaperShell's `HostedShaperBox` already did).
 - Test-harness finding: ShaperShell's own host-side state nests ShaperBox's host-side state one level down (AU: plist inside `jucePluginState`; VST3: inside the component state).
 
 ### In Ableton, with the user
