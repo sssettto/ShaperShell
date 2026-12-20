@@ -1,5 +1,6 @@
 #include "StateExtract.h"
 #include <zlib.h>
+#include <CoreFoundation/CoreFoundation.h>
 
 namespace shapershell
 {
@@ -38,10 +39,58 @@ PresetFormat detectFormat (const juce::File& f)
     return PresetFormat::Unknown;
 }
 
+namespace
+{
+    std::optional<juce::MemoryBlock> scanForState (const juce::MemoryBlock& data);
+
+    // Every <data> value in a property list, depth first, in dictionary/array order.
+    void collectData (CFTypeRef v, std::vector<juce::MemoryBlock>& out)
+    {
+        if (v == nullptr) return;
+        auto t = CFGetTypeID (v);
+        if (t == CFDataGetTypeID())
+            out.emplace_back (CFDataGetBytePtr ((CFDataRef) v), (size_t) CFDataGetLength ((CFDataRef) v));
+        else if (t == CFDictionaryGetTypeID())
+        {
+            auto d = (CFDictionaryRef) v;
+            std::vector<const void*> keys ((size_t) CFDictionaryGetCount (d)), vals (keys.size());
+            CFDictionaryGetKeysAndValues (d, keys.data(), vals.data());
+            for (auto x : vals) collectData (x, out);
+        }
+        else if (t == CFArrayGetTypeID())
+            for (CFIndex i = 0; i < CFArrayGetCount ((CFArrayRef) v); ++i)
+                collectData (CFArrayGetValueAtIndex ((CFArrayRef) v, i), out);
+    }
+
+    // .aupreset: a property list whose ShaperBox state sits base64-encoded in a <data> value.
+    std::optional<juce::MemoryBlock> stateFromPlist (const juce::MemoryBlock& file)
+    {
+        auto data = CFDataCreate (nullptr, (const UInt8*) file.getData(), (CFIndex) file.getSize());
+        auto plist = CFPropertyListCreateWithData (nullptr, data, kCFPropertyListImmutable, nullptr, nullptr);
+        CFRelease (data);
+        if (plist == nullptr) return std::nullopt;
+        std::vector<juce::MemoryBlock> blocks;
+        collectData (plist, blocks);
+        CFRelease (plist);
+        for (auto& b : blocks)
+            if (auto s = scanForState (b)) return s;
+        return std::nullopt;
+    }
+}
+
 std::optional<juce::MemoryBlock> extractState (const juce::File& f)
 {
     juce::MemoryBlock data;
     if (! f.loadFileAsData (data)) return std::nullopt;
+    if (detectFormat (f) == PresetFormat::AuPreset)
+        return stateFromPlist (data);
+    return scanForState (data);
+}
+
+namespace
+{
+std::optional<juce::MemoryBlock> scanForState (const juce::MemoryBlock& data)
+{
     auto* p = static_cast<const unsigned char*> (data.getData());
     const size_t size = data.getSize();
     for (size_t i = 0; i + sizeof (kMagic) <= size; ++i)
@@ -53,5 +102,6 @@ std::optional<juce::MemoryBlock> extractState (const juce::File& f)
         return juce::MemoryBlock (p + i, sizeof (kMagic) + len);
     }
     return std::nullopt;
+}
 }
 }

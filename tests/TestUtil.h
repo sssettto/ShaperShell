@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_core/juce_core.h>
 #include <juce_cryptography/juce_cryptography.h>
+#include <juce_data_structures/juce_data_structures.h>
 
 namespace testutil
 {
@@ -37,4 +38,24 @@ namespace testutil
         TempDir() { dir.createDirectory(); }
         ~TempDir() { dir.deleteRecursively(); }
     };
+
+    // Decodes a "#zip#" state blob to its ValueTree (invalid tree on failure).
+    inline juce::ValueTree decodeBlob (const juce::MemoryBlock& blob)
+    {
+        if (blob.getSize() < 7) return {};
+        juce::MemoryInputStream raw (static_cast<const char*> (blob.getData()) + 6, blob.getSize() - 6, false);
+        juce::GZIPDecompressorInputStream z (&raw, false, juce::GZIPDecompressorInputStream::zlibFormat);
+        juce::MemoryBlock out;
+        z.readIntoMemoryBlock (out);
+        return juce::ValueTree::readFromData (out.getData(), out.getSize());
+    }
+
+    // Equal apart from the volatile "timestamp" property.
+    inline bool sameState (juce::ValueTree a, juce::ValueTree b)
+    {
+        if (! a.isValid() || ! b.isValid()) return false;
+        a = a.createCopy(); b = b.createCopy();
+        a.removeProperty ("timestamp", nullptr); b.removeProperty ("timestamp", nullptr);
+        return a.isEquivalentTo (b);
+    }
 }

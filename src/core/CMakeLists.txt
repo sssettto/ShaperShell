@@ -7,4 +7,4 @@ target_sources(shapershell_core INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/StateExtract.cpp)
 target_include_directories(shapershell_core INTERFACE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(shapershell_core INTERFACE
-    juce::juce_core juce::juce_data_structures juce::juce_cryptography z)
+    juce::juce_core juce::juce_data_structures juce::juce_cryptography z "-framework CoreFoundation")

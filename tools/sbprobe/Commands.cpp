@@ -1,6 +1,7 @@
 #include "Commands.h"
 #include "Probe.h"
 #include "host/StateWrap.h"
+#include <CoreFoundation/CoreFoundation.h>
 
 static juce::File fileArg (const juce::String& p)
 {
@@ -290,7 +291,45 @@ static int nullTest (const juce::StringArray& a)
     return peak <= 1e-6f ? 0 : 1;
 }
 
-juce::StringArray commandNames() { return { "list", "getstate", "roundtrip", "nulltest" }; }
+// sbprobe makepresets <blobfile> <outdir>: ShaperBox writes the blob as .vstpreset and .aupreset
+static int makePresets (const juce::StringArray& a)
+{
+    if (a.size() < 2) return 2;
+    juce::MemoryBlock blob; fileArg (a[0]).loadFileAsData (blob);
+    auto outDir = fileArg (a[1]);
+    outDir.createDirectory();
+    juce::String err;
+
+    auto vst3 = loadShaperBox (Format::VST3, err);
+    if (vst3 == nullptr) { std::cerr << err << "\n"; return 1; }
+    juce::MemoryBlock cur; vst3->getStateInformation (cur);
+    auto w = shapershell::host::wrapForShaperBox (blob, shapershell::host::PluginFormat::VST3, cur);
+    vst3->setStateInformation (w.getData(), (int) w.getSize());
+    auto* client = vst3->getVST3Client();
+    if (client == nullptr) { std::cerr << "no VST3 client\n"; return 1; }
+    auto preset = client->getPreset();
+    outDir.getChildFile ("sample.vstpreset").replaceWithData (preset.getData(), preset.getSize());
+
+    auto au = loadShaperBox (Format::AU, err);
+    if (au == nullptr) { std::cerr << err << "\n"; return 1; }
+    au->getStateInformation (cur);
+    w = shapershell::host::wrapForShaperBox (blob, shapershell::host::PluginFormat::AU, cur);
+    au->setStateInformation (w.getData(), (int) w.getSize());
+    juce::MemoryBlock classInfo; au->getStateInformation (classInfo);
+    // An .aupreset is the AU ClassInfo dictionary saved as an XML property list.
+    auto data = CFDataCreate (nullptr, (const UInt8*) classInfo.getData(), (CFIndex) classInfo.getSize());
+    auto plist = CFPropertyListCreateWithData (nullptr, data, kCFPropertyListImmutable, nullptr, nullptr);
+    auto xml = plist != nullptr ? CFPropertyListCreateData (nullptr, plist, kCFPropertyListXMLFormat_v1_0, 0, nullptr) : nullptr;
+    if (xml != nullptr)
+        outDir.getChildFile ("sample.aupreset").replaceWithData (CFDataGetBytePtr (xml), (size_t) CFDataGetLength (xml));
+    if (xml) CFRelease (xml);
+    if (plist) CFRelease (plist);
+    CFRelease (data);
+    std::cout << "vstpreset " << preset.getSize() << " bytes, aupreset " << (xml != nullptr ? "written" : "FAILED") << "\n";
+    return xml != nullptr && preset.getSize() > 0 ? 0 : 1;
+}
+
+juce::StringArray commandNames() { return { "list", "getstate", "roundtrip", "nulltest", "makepresets" }; }
 
 int run (const juce::String& command, const juce::StringArray& args)
 {
@@ -298,6 +337,7 @@ int run (const juce::String& command, const juce::StringArray& args)
     if (command == "getstate") return getState (args);
     if (command == "roundtrip") return roundTrip (args);
     if (command == "nulltest") return nullTest (args);
+    if (command == "makepresets") return makePresets (args);
     std::cerr << "unknown command: " << command << "\n";
     return 2;
 }

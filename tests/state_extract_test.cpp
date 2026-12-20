@@ -7,7 +7,7 @@ using namespace shapershell;
 TEST_CASE("extractState matches the reference tool on one preset per bank")
 {
     auto golden = testutil::readGolden (testutil::fixtures().getChildFile ("golden.csv"));
-    REQUIRE (golden.size() == 9);
+    REQUIRE (golden.size() == 9);   // .fst/.fxp only; sample.vstpreset/.aupreset are tested separately
     for (auto& [rel, md5] : golden)
     {
         auto f = testutil::fixtures().getChildFile ("files").getChildFile (rel);
@@ -78,4 +78,32 @@ TEST_CASE("all bank presets on the USB match the reference tool", "[real]")
     std::cout << matched << "/" << checked << " match\n";
     REQUIRE (checked == 685);
     REQUIRE (matched == checked);
+}
+
+TEST_CASE("a .vstpreset saved by ShaperBox gives the same state")
+{
+    juce::MemoryBlock ref;
+    REQUIRE (testutil::fixtures().getChildFile ("state.dat").loadFileAsData (ref));
+    auto blob = extractState (testutil::fixtures().getChildFile ("files/sample.vstpreset"));
+    REQUIRE (blob.has_value());
+    REQUIRE (testutil::sameState (testutil::decodeBlob (*blob), testutil::decodeBlob (ref)));
+}
+
+TEST_CASE("an .aupreset saved by ShaperBox gives the same state")
+{
+    juce::MemoryBlock ref;
+    REQUIRE (testutil::fixtures().getChildFile ("state.dat").loadFileAsData (ref));
+    auto blob = extractState (testutil::fixtures().getChildFile ("files/sample.aupreset"));
+    REQUIRE (blob.has_value());
+    REQUIRE (testutil::sameState (testutil::decodeBlob (*blob), testutil::decodeBlob (ref)));
+}
+
+TEST_CASE("an .aupreset without ShaperBox data gives no state")
+{
+    testutil::TempDir t;
+    auto f = t.dir.getChildFile ("empty.aupreset");
+    REQUIRE (f.replaceWithText (R"(<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict><key>name</key><string>x</string><key>data</key><data>AAAA</data></dict></plist>)"));
+    REQUIRE_FALSE (extractState (f).has_value());
 }
