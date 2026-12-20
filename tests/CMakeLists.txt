@@ -6,7 +6,8 @@ target_sources(shapershell_tests PRIVATE
     colour_cube_test.cpp
     state_extract_test.cpp
     state_info_test.cpp
-    naming_test.cpp)
+    naming_test.cpp
+    bank_library_test.cpp)
 target_compile_definitions(shapershell_tests PRIVATE
     JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_PLUGINHOST_AU=1 JUCE_PLUGINHOST_VST3=1
     SHAPERSHELL_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures"

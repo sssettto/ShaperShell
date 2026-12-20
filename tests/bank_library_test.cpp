@@ -1,0 +1,128 @@
+#include <catch2/catch_test_macros.hpp>
+#include "core/BankLibrary.h"
+#include "TestUtil.h"
+
+using namespace shapershell;
+
+namespace
+{
+    juce::MemoryBlock blob (const char* text) { return juce::MemoryBlock (text, std::strlen (text)); }
+
+    // Tests delete instead of using the real macOS Trash.
+    BankLibrary makeLib (const juce::File& root)
+    {
+        return BankLibrary (root, [] (const juce::File& f) { return f.deleteRecursively(); });
+    }
+}
+
+TEST_CASE("create, add and list a bank")
+{
+    testutil::TempDir t;
+    auto lib = makeLib (t.dir);
+    auto id = lib.createBank ("GOXAN", "/Volumes/USB/GOXAN");
+    REQUIRE (lib.addPreset (id, "Wave", blob ("#zip#one"), { "time", "volume" }));
+    REQUIRE (lib.addPreset (id, "Evil", blob ("#zip#two"), { "filter" }));
+
+    auto banks = lib.banks();
+    REQUIRE (banks.size() == 1);
+    REQUIRE (banks[0].displayName == "GOXAN");
+    REQUIRE (banks[0].sourceFolder == "/Volumes/USB/GOXAN");
+    REQUIRE (banks[0].count == 2);
+
+    auto ps = lib.presets (id);
+    REQUIRE (ps.size() == 2);
+    REQUIRE (ps[0].name == "Wave");
+    REQUIRE (ps[0].bank == id);
+    REQUIRE (ps[0].modules == juce::StringArray { "time", "volume" });
+    REQUIRE (ps[0].key == testutil::md5 (blob ("#zip#one")));
+    juce::MemoryBlock stored;
+    REQUIRE (ps[1].file.loadFileAsData (stored));
+    REQUIRE (stored == blob ("#zip#two"));
+}
+
+TEST_CASE("a second bank with the same name gets a number")
+{
+    testutil::TempDir t;
+    auto lib = makeLib (t.dir);
+    auto a = lib.createBank ("GOXAN", {});
+    auto b = lib.createBank ("GOXAN", {});
+    REQUIRE (a != b);
+    REQUIRE (lib.banks()[0].displayName == "GOXAN");
+    REQUIRE (lib.banks()[1].displayName == "GOXAN 2");
+}
+
+TEST_CASE("unsafe and colliding preset names get distinct safe files but keep their names")
+{
+    testutil::TempDir t;
+    auto lib = makeLib (t.dir);
+    auto id = lib.createBank ("X", {});
+    REQUIRE (lib.addPreset (id, "A/B:C", blob ("#zip#1"), {}));
+    REQUIRE (lib.addPreset (id, "A/B:C", blob ("#zip#2"), {}));
+    auto ps = lib.presets (id);
+    REQUIRE (ps.size() == 2);
+    REQUIRE (ps[0].name == "A/B:C");
+    REQUIRE (ps[1].name == "A/B:C");
+    REQUIRE (ps[0].file != ps[1].file);
+    for (auto& p : ps)
+    {
+        REQUIRE (p.file.existsAsFile());
+        REQUIRE (p.file.getParentDirectory().getParentDirectory() == t.dir);
+        REQUIRE_FALSE (p.file.getFileName().containsAnyOf ("/:"));
+    }
+}
+
+TEST_CASE("names are stored NFC")
+{
+    testutil::TempDir t;
+    auto lib = makeLib (t.dir);
+    auto nfd = juce::String (juce::CharPointer_UTF8 ("\xe3\x83\x86\xe3\x82\x99"));   // テ + combining dakuten
+    auto nfc = juce::String (juce::CharPointer_UTF8 ("\xe3\x83\x87"));               // デ
+    auto id = lib.createBank (nfd, {});
+    REQUIRE (lib.addPreset (id, nfd, blob ("#zip#n"), {}));
+    REQUIRE (lib.banks()[0].displayName == nfc);
+    REQUIRE (lib.presets (id)[0].name == nfc);
+}
+
+TEST_CASE("rename, reorder and trash banks")
+{
+    testutil::TempDir t;
+    auto lib = makeLib (t.dir);
+    auto a = lib.createBank ("A", {});
+    auto b = lib.createBank ("B", {});
+    auto c = lib.createBank ("C", {});
+    REQUIRE (lib.renameBank (b, "Bee"));
+    REQUIRE (lib.moveBank (c, 0));
+    auto names = [&] { juce::StringArray n; for (auto& x : lib.banks()) n.add (x.displayName); return n; };
+    REQUIRE (names() == juce::StringArray { "C", "A", "Bee" });
+    auto folder = t.dir.getChildFile (a);
+    REQUIRE (folder.isDirectory());
+    REQUIRE (lib.trashBank (a));
+    REQUIRE (names() == juce::StringArray { "C", "Bee" });
+    REQUIRE_FALSE (folder.exists());
+}
+
+TEST_CASE("a library reopened on the same folder sees the same data")
+{
+    testutil::TempDir t;
+    juce::String id;
+    {
+        auto lib = makeLib (t.dir);
+        id = lib.createBank ("Keep", "/src");
+        REQUIRE (lib.addPreset (id, "P", blob ("#zip#k"), { "time" }));
+    }
+    auto again = makeLib (t.dir);
+    REQUIRE (again.banks().size() == 1);
+    REQUIRE (again.banks()[0].displayName == "Keep");
+    REQUIRE (again.presets (id)[0].name == "P");
+    REQUIRE (again.presets (id)[0].modules == juce::StringArray { "time" });
+}
+
+TEST_CASE("unknown bank ids are handled without crashing")
+{
+    testutil::TempDir t;
+    auto lib = makeLib (t.dir);
+    REQUIRE (lib.presets ("nope").isEmpty());
+    REQUIRE_FALSE (lib.addPreset ("nope", "x", blob ("#zip#"), {}));
+    REQUIRE_FALSE (lib.renameBank ("nope", "y"));
+    REQUIRE_FALSE (lib.trashBank ("nope"));
+}

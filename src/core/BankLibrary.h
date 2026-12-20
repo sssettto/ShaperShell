@@ -1,0 +1,48 @@
+#pragma once
+#include <juce_core/juce_core.h>
+#include <functional>
+
+namespace shapershell
+{
+    struct PresetRef
+    {
+        juce::String bank;          // bank id
+        juce::String name;          // display name
+        juce::File file;            // the .sbstate file holding the raw state blob
+        juce::StringArray modules;  // visible modules, ShaperBox's library order
+        juce::String key;           // md5 of the state blob (favourites, recents)
+    };
+
+    struct BankInfo
+    {
+        juce::String id, displayName, sourceFolder;
+        juce::Time imported;
+        int count = 0;
+    };
+
+    // ShaperShell's own library of banks: <root>/<bank id>/<preset>.sbstate + bank.json,
+    // and <root>/order.json for the user's bank order.
+    class BankLibrary
+    {
+    public:
+        using TrashFn = std::function<bool (const juce::File&)>;
+
+        static juce::File defaultRoot();   // ~/Music/ShaperShell/Banks
+        explicit BankLibrary (juce::File root = defaultRoot(), TrashFn trash = {});
+
+        juce::Array<BankInfo> banks() const;
+        juce::Array<PresetRef> presets (const juce::String& bankId) const;
+        juce::String createBank (const juce::String& displayName, const juce::String& sourceFolder);
+        bool addPreset (const juce::String& bankId, const juce::String& displayName,
+                        const juce::MemoryBlock& blob, const juce::StringArray& modules);
+        bool renameBank (const juce::String& bankId, const juce::String& newName);
+        bool moveBank (const juce::String& bankId, int newIndex);
+        bool trashBank (const juce::String& bankId);
+
+        const juce::File& root() const { return rootDir; }
+
+    private:
+        juce::File rootDir;
+        TrashFn trashFn;
+    };
+}
