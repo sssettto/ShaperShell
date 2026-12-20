@@ -12,6 +12,7 @@ set(CMAKE_XCODE_ATTRIBUTE_CODE_SIGN_STYLE "Manual")
 include(cmake/deps.cmake)
 
 add_subdirectory(src/core)
+add_subdirectory(src/host)
 add_subdirectory(tools/sbprobe)
 
 enable_testing()
