@@ -1,0 +1,8 @@
+build/
+.superpowers/
+.DS_Store
+__pycache__/
+# leftovers from the earlier drum-kit work, not part of ShaperShell
+/drum-kit-reorg-design.md
+/scripts/reorg/
+/docs/superpowers/plans/2026-12-17-drum-kit-reorg.md
