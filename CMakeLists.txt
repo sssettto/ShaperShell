@@ -13,6 +13,7 @@ include(cmake/deps.cmake)
 
 add_subdirectory(src/core)
 add_subdirectory(src/host)
+add_subdirectory(src/plugin)
 add_subdirectory(tools/sbprobe)
 
 enable_testing()

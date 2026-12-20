@@ -121,13 +121,155 @@ static int roundTrip (const juce::StringArray& a)
     return d.isEmpty() ? 0 : 1;
 }
 
-juce::StringArray commandNames() { return { "list", "getstate", "roundtrip" }; }
+namespace
+{
+    // Steady 120 BPM, 4/4, playing from bar 1.
+    struct FixedPlayHead : juce::AudioPlayHead
+    {
+        double sampleRate = 44100.0;
+        juce::int64 samplePos = 0;
+        juce::Optional<PositionInfo> getPosition() const override
+        {
+            PositionInfo i;
+            i.setBpm (120.0);
+            i.setTimeSignature (TimeSignature { 4, 4 });
+            i.setTimeInSamples (samplePos);
+            i.setTimeInSeconds ((double) samplePos / sampleRate);
+            i.setPpqPosition ((double) samplePos / sampleRate * 2.0);
+            i.setPpqPositionOfLastBarStart (std::floor ((double) samplePos / sampleRate * 2.0 / 4.0) * 4.0);
+            i.setIsPlaying (true);
+            return i;
+        }
+    };
+
+    std::unique_ptr<juce::AudioPluginInstance> loadShaperShell (Format f, juce::String& error)
+    {
+        juce::OwnedArray<juce::PluginDescription> found;
+        std::unique_ptr<juce::AudioPluginFormat> fmt;
+        juce::String id;
+        if (f == Format::AU) { fmt = std::make_unique<juce::AudioUnitPluginFormat>(); id = "AudioUnit:Effects/aumf,SpSh,Seto"; }
+        else { fmt = std::make_unique<juce::VST3PluginFormat>();
+               id = juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile ("Library/Audio/Plug-Ins/VST3/ShaperShell.vst3").getFullPathName(); }
+        fmt->findAllTypesForFile (found, id);
+        if (found.isEmpty()) { error = "ShaperShell not found at " + id; return {}; }
+        juce::AudioPluginFormatManager fm;
+        fm.addFormat (std::move (fmt));
+        auto inst = fm.createPluginInstance (*found[0], 44100.0, 512, error);
+        if (inst != nullptr) { inst->enableAllBuses(); inst->prepareToPlay (44100.0, 512); }
+        return inst;
+    }
+
+    // Renders `seconds` of seeded noise (main input) plus an optional click track on the
+    // sidechain and optional MIDI note-ons every beat. Returns the output (2 channels).
+    juce::AudioBuffer<float> render (juce::AudioPluginInstance& p, double seconds, bool sidechainClicks, bool midiBeats)
+    {
+        const int block = 512, total = (int) (seconds * 44100.0);
+        juce::AudioBuffer<float> out (2, total);
+        FixedPlayHead ph;
+        p.setPlayHead (&ph);
+        juce::Random rng (1234);
+        const int chans = juce::jmax (p.getTotalNumInputChannels(), p.getTotalNumOutputChannels());
+        juce::AudioBuffer<float> buf (chans, block);
+        for (int pos = 0; pos < total; pos += block)
+        {
+            const int n = juce::jmin (block, total - pos);
+            buf.setSize (chans, n, false, false, true);
+            buf.clear();
+            for (int i = 0; i < n; ++i)
+            {
+                buf.setSample (0, i, rng.nextFloat() * 0.5f - 0.25f);
+                buf.setSample (1, i, rng.nextFloat() * 0.5f - 0.25f);
+                if (sidechainClicks && chans >= 4 && (pos + i) % 22050 < 64)
+                    { buf.setSample (2, i, 0.9f); buf.setSample (3, i, 0.9f); }
+            }
+            juce::MidiBuffer midi;
+            if (midiBeats)
+                for (int i = 0; i < n; ++i)
+                    if ((pos + i) % 22050 == 0) midi.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100), i);
+            ph.samplePos = pos;
+            p.processBlock (buf, midi);
+            for (int ch = 0; ch < 2; ++ch) out.copyFrom (ch, pos, buf, ch, 0, n);
+        }
+        p.setPlayHead (nullptr);
+        return out;
+    }
+}
+
+// sbprobe nulltest <au|vst3> <blobfile> <seconds> [sidechain] [midi]
+static int nullTest (const juce::StringArray& a)
+{
+    Format f; if (a.size() < 3 || ! parseFormat (a[0], f)) return 2;
+    juce::MemoryBlock blob; fileArg (a[1]).loadFileAsData (blob);
+    const double seconds = a[2].getDoubleValue();
+    const bool sc = a.contains ("sidechain"), midi = a.contains ("midi");
+    auto hf = f == Format::AU ? shapershell::host::PluginFormat::AU : shapershell::host::PluginFormat::VST3;
+
+    juce::String err;
+    auto direct = loadShaperBox (f, err);
+    if (direct == nullptr) { std::cerr << "ShaperBox: " << err << "\n"; return 1; }
+    direct->enableAllBuses(); direct->prepareToPlay (44100.0, 512);
+    const bool selfTest = a.contains ("self");
+    auto shell = selfTest ? loadShaperBox (f, err) : loadShaperShell (f, err);
+    if (selfTest && shell != nullptr) { shell->enableAllBuses(); shell->prepareToPlay (44100.0, 512); }
+    if (shell == nullptr) { std::cerr << "ShaperShell: " << err << "\n"; return 1; }
+
+    juce::MemoryBlock cur; direct->getStateInformation (cur);
+    auto w = shapershell::host::wrapForShaperBox (blob, hf, cur);
+    direct->setStateInformation (w.getData(), (int) w.getSize());
+    juce::MemoryBlock cur2; shell->getStateInformation (cur2);
+    juce::MemoryBlock w2;
+    if (selfTest)
+        w2 = shapershell::host::wrapForShaperBox (blob, hf, cur2);
+    else
+    {
+        // ShaperShell's state holds ShaperBox's host-side state one layer down.
+        auto inner = shapershell::host::unwrapFromShaperBox (cur2, hf);
+        w2 = shapershell::host::wrapForShaperBox (shapershell::host::wrapForShaperBox (blob, hf, inner), hf, cur2);
+    }
+    shell->setStateInformation (w2.getData(), (int) w2.getSize());
+
+    auto A = render (*direct, seconds, sc, midi);
+    auto B = render (*shell, seconds, sc, midi);
+    float peak = 0, level = 0;
+    for (int ch = 0; ch < 2; ++ch)
+        for (int i = 0; i < A.getNumSamples(); ++i)
+        {
+            peak = juce::jmax (peak, std::abs (A.getSample (ch, i) - B.getSample (ch, i)));
+            level = juce::jmax (level, std::abs (A.getSample (ch, i)));
+        }
+    if (auto dump = juce::SystemStats::getEnvironmentVariable ("SBPROBE_DUMP", {}); dump.isNotEmpty())
+    {
+        auto w = [&] (const juce::AudioBuffer<float>& b, const juce::String& name)
+        {
+            juce::MemoryBlock m;
+            for (int ch = 0; ch < 2; ++ch) m.append (b.getReadPointer (ch), sizeof (float) * (size_t) b.getNumSamples());
+            fileArg (dump + name).replaceWithData (m.getData(), m.getSize());
+        };
+        w (A, "-direct.f32"); w (B, "-other.f32");
+    }
+    float passPeak = 0, levelB = 0;
+    {
+        juce::Random rng (1234);
+        for (int i = 0; i < B.getNumSamples(); ++i)
+        {
+            auto l = rng.nextFloat() * 0.5f - 0.25f; auto r = rng.nextFloat() * 0.5f - 0.25f;
+            passPeak = juce::jmax (passPeak, std::abs (B.getSample (0, i) - l), std::abs (B.getSample (1, i) - r));
+            levelB = juce::jmax (levelB, std::abs (B.getSample (0, i)));
+        }
+    }
+    std::cout << "[B peak " << levelB << ", B vs dry input " << passPeak << "] ";
+    std::cout << "output peak " << level << "  peak diff " << peak << (peak <= 1e-6f ? "  PASS" : "  FAIL") << "\n";
+    return peak <= 1e-6f ? 0 : 1;
+}
+
+juce::StringArray commandNames() { return { "list", "getstate", "roundtrip", "nulltest" }; }
 
 int run (const juce::String& command, const juce::StringArray& args)
 {
     if (command == "list") return list();
     if (command == "getstate") return getState (args);
     if (command == "roundtrip") return roundTrip (args);
+    if (command == "nulltest") return nullTest (args);
     std::cerr << "unknown command: " << command << "\n";
     return 2;
 }

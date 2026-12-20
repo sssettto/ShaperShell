@@ -28,3 +28,24 @@ Older presets are upgraded by ShaperBox itself on load (new modules and settings
 - loading the upgraded state again returns it IDENTICAL (stable).
 
 Sound-level equivalence with ShaperBox loaded directly is checked by the Gate 2 null test and the user's Ableton check.
+
+## Gate 2: ShaperShell hosts ShaperBox (2026-12-20)
+
+### Automated (PASSED)
+- `HostedShaperBox` loads ShaperBox AU (`AudioUnit:Effects/aumf,CGL3,Cabl`) and VST3; 4 inputs (main + sidechain), 2 outputs. Unit-tested (`[shaperbox]`).
+- ShaperShell AU (`aumf SpSh Seto`) and VST3 built, ad-hoc signed, installed to `~/Library/Audio/Plug-Ins`. `auval -v aumf SpSh Seto`: AU VALIDATION SUCCEEDED.
+- Null test (`sbprobe nulltest`, 10 s seeded noise, 120 BPM play head, 44.1 kHz / 512): ShaperBox direct vs. through ShaperShell, same preset.
+
+| Preset | AU peak diff | VST3 peak diff |
+|---|---|---|
+| user's test preset (v75) | 0 | 0 |
+| BIOSPHERE ASPEN (v75) | 0 | 0 |
+| SPACELOVE CTRL_SHIFT_ESC (v59) | 0 | 0 |
+| test, + sidechain clicks + MIDI note per beat | 0 | 0 |
+| SPACELOVE, + sidechain clicks + MIDI note per beat | 0 | 0 |
+
+ShaperBox vs. a second ShaperBox instance also gives 0 (it is deterministic). Note: these presets may not use sidechain/MIDI triggering, so trigger routing is confirmed by the Ableton check below.
+- Test-harness finding: ShaperShell's own host-side state nests ShaperBox's host-side state one level down (AU: plist inside `jucePluginState`; VST3: inside the component state).
+
+### In Ableton, with the user
+(pending)
