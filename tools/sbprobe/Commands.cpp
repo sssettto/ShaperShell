@@ -1,6 +1,8 @@
 #include "Commands.h"
 #include "Probe.h"
 #include "host/StateWrap.h"
+#include "plugin/PluginProcessor.h"
+#include "core/ShaperShellState.h"
 #include <CoreFoundation/CoreFoundation.h>
 
 static juce::File fileArg (const juce::String& p)
@@ -162,7 +164,7 @@ namespace
 
     // Renders `seconds` of seeded noise (main input) plus an optional click track on the
     // sidechain and optional MIDI note-ons every beat. Returns the output (2 channels).
-    juce::AudioBuffer<float> render (juce::AudioPluginInstance& p, double seconds, bool sidechainClicks, bool midiBeats)
+    juce::AudioBuffer<float> render (juce::AudioProcessor& p, double seconds, bool sidechainClicks, bool midiBeats)
     {
         const int block = 512, total = (int) (seconds * 44100.0);
         juce::AudioBuffer<float> out (2, total);
@@ -196,7 +198,8 @@ namespace
     }
 }
 
-// sbprobe nulltest <au|vst3> <blobfile> <seconds> [sidechain] [midi]
+// sbprobe nulltest <au|vst3> <blobfile> <seconds> [sidechain] [midi] [nonoise] [self|viapreset]
+//   viapreset: ShaperShell's processor, built in, loads the preset with loadPreset()
 static int nullTest (const juce::StringArray& a)
 {
     Format f; if (a.size() < 3 || ! parseFormat (a[0], f)) return 2;
@@ -227,27 +230,52 @@ static int nullTest (const juce::StringArray& a)
     auto direct = loadShaperBox (f, err);
     if (direct == nullptr) { std::cerr << "ShaperBox: " << err << "\n"; return 1; }
     direct->enableAllBuses(); direct->prepareToPlay (44100.0, 512);
-    const bool selfTest = a.contains ("self");
-    auto shell = selfTest ? loadShaperBox (f, err) : loadShaperShell (f, err);
-    if (selfTest && shell != nullptr) { shell->enableAllBuses(); shell->prepareToPlay (44100.0, 512); }
-    if (shell == nullptr) { std::cerr << "ShaperShell: " << err << "\n"; return 1; }
+    const bool selfTest = a.contains ("self"), viaPreset = a.contains ("viapreset");
 
     juce::MemoryBlock cur; direct->getStateInformation (cur);
     auto w = shapershell::host::wrapForShaperBox (blob, hf, cur);
     direct->setStateInformation (w.getData(), (int) w.getSize());
-    juce::MemoryBlock cur2; shell->getStateInformation (cur2);
-    juce::MemoryBlock w2;
-    if (selfTest)
-        w2 = shapershell::host::wrapForShaperBox (blob, hf, cur2);
+
+    std::unique_ptr<juce::AudioPluginInstance> shell;
+    std::unique_ptr<shapershell::PluginProcessor> builtIn;
+    juce::TemporaryFile scratchDir;
+    if (viaPreset)
+    {
+        shapershell::PluginProcessor::Options o;
+        o.loader = [hf] (shapershell::host::HostedShaperBox& h, juce::String& e) { return h.load (hf, 44100.0, 512, e); };
+        o.formatName = f == Format::AU ? "au" : "vst3";
+        o.dataDir = scratchDir.getFile();
+        builtIn = std::make_unique<shapershell::PluginProcessor> (o);
+        if (builtIn->loadError().isNotEmpty()) { std::cerr << "ShaperShell: " << builtIn->loadError() << "\n"; return 1; }
+        builtIn->enableAllBuses();
+        builtIn->prepareToPlay (44100.0, 512);
+        if (! builtIn->loadPreset (blob, "probe", "probe")) { std::cerr << "loadPreset failed\n"; return 1; }
+        scratchDir.getFile().deleteRecursively();
+    }
     else
     {
-        // ShaperShell's state holds ShaperBox's host-side state one layer down.
-        auto inner = shapershell::host::unwrapFromShaperBox (cur2, hf);
-        w2 = shapershell::host::wrapForShaperBox (shapershell::host::wrapForShaperBox (blob, hf, inner), hf, cur2);
+        shell = selfTest ? loadShaperBox (f, err) : loadShaperShell (f, err);
+        if (selfTest && shell != nullptr) { shell->enableAllBuses(); shell->prepareToPlay (44100.0, 512); }
+        if (shell == nullptr) { std::cerr << "ShaperShell: " << err << "\n"; return 1; }
+        juce::MemoryBlock cur2; shell->getStateInformation (cur2);
+        juce::MemoryBlock w2;
+        if (selfTest)
+            w2 = shapershell::host::wrapForShaperBox (blob, hf, cur2);
+        else
+        {
+            // ShaperShell's state ("SPSH" + ShaperBox's host-side state + its own settings)
+            // sits inside the host's wrapping; put the preset into the ShaperBox part.
+            auto mine = shapershell::host::unwrapFromShaperBox (cur2, hf);
+            juce::MemoryBlock sbState; juce::var shellBlock;
+            shapershell::ShaperShellState::unpack (mine, sbState, shellBlock);
+            auto packed = shapershell::ShaperShellState::pack (shapershell::host::wrapForShaperBox (blob, hf, sbState), shellBlock);
+            w2 = shapershell::host::wrapForShaperBox (packed, hf, cur2);
+        }
+        shell->setStateInformation (w2.getData(), (int) w2.getSize());
     }
-    shell->setStateInformation (w2.getData(), (int) w2.getSize());
+    juce::AudioProcessor& other = viaPreset ? static_cast<juce::AudioProcessor&> (*builtIn) : *shell;
 
-    auto busInfo = [] (juce::AudioPluginInstance& p)
+    auto busInfo = [] (juce::AudioProcessor& p)
     {
         juce::String r;
         for (int i = 0; i < p.getBusCount (true); ++i)
@@ -256,9 +284,9 @@ static int nullTest (const juce::StringArray& a)
         return r + "totalIn=" + juce::String (p.getTotalNumInputChannels());
     };
     if (juce::SystemStats::getEnvironmentVariable ("SBPROBE_BUSES", {}).isNotEmpty())
-        std::cout << "direct: " << busInfo (*direct) << " | other: " << busInfo (*shell) << "\n";
+        std::cout << "direct: " << busInfo (*direct) << " | other: " << busInfo (other) << "\n";
     auto A = render (*direct, seconds, sc, midi);
-    auto B = render (*shell, seconds, sc, midi);
+    auto B = render (other, seconds, sc, midi);
     float peak = 0, level = 0;
     for (int ch = 0; ch < 2; ++ch)
         for (int i = 0; i < A.getNumSamples(); ++i)

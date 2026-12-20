@@ -1,20 +1,72 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "ProxyParameter.h"
+#include "core/ShaperShellState.h"
+#include "core/UserLists.h"
 
 namespace shapershell
 {
-PluginProcessor::PluginProcessor()
+PluginProcessor::PluginProcessor() : PluginProcessor (Options {}) {}
+
+PluginProcessor::PluginProcessor (Options o)
     : AudioProcessor (BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)
-                          .withInput ("Sidechain", juce::AudioChannelSet::stereo(), true))
+                          .withInput ("Sidechain", juce::AudioChannelSet::stereo(), true)),
+      shell (new juce::DynamicObject())
 {
     // ShaperShell-AU hosts ShaperBox's AU, ShaperShell-VST3 hosts its VST3.
-    auto fmt = wrapperType == wrapperType_AudioUnit ? host::PluginFormat::AU : host::PluginFormat::VST3;
-    sb.load (fmt, 44100.0, 512, error);
+    const bool au = wrapperType == wrapperType_AudioUnit;
+    if (! o.loader)
+        o.loader = [au] (host::HostedShaperBox& h, juce::String& e)
+        { return h.load (au ? host::PluginFormat::AU : host::PluginFormat::VST3, 44100.0, 512, e); };
+    if (o.formatName.isEmpty()) o.formatName = au ? "au" : "vst3";
+    if (o.dataDir == juce::File()) o.dataDir = UserLists::defaultRoot();
+
+    o.loader (sb, error);
+    createParameters (o.formatName, o.dataDir);
 }
 
-PluginProcessor::~PluginProcessor() = default;
+PluginProcessor::~PluginProcessor()
+{
+    cancelPendingUpdate();
+}
+
+void PluginProcessor::createParameters (const juce::String& formatName, const juce::File& dataDir)
+{
+    auto cache = dataDir.getChildFile ("params-" + formatName + ".json");
+    if (auto* p = sb.instance())
+    {
+        juce::Array<juce::var> list;
+        juce::StringArray used;
+        auto& hosted = p->getParameters();
+        for (int i = 0; i < hosted.size(); ++i)
+        {
+            auto* h = hosted[i];
+            juce::String id;
+            if (auto* withId = dynamic_cast<juce::HostedAudioProcessorParameter*> (h)) id = withId->getParameterID();
+            if (id.isEmpty() || used.contains (id)) id = "p" + juce::String (i);
+            used.add (id);
+            addParameter (new ProxyParameter (id, h->getName (128), h->getDefaultValue(), h));
+
+            auto* entry = new juce::DynamicObject();
+            entry->setProperty ("id", id);
+            entry->setProperty ("name", h->getName (128));
+            entry->setProperty ("default", h->getDefaultValue());
+            list.add (juce::var (entry));
+        }
+        // Remember the list, so a project opened while ShaperBox is missing keeps its automation.
+        auto json = juce::JSON::toString (juce::var (list));
+        if (cache.loadFileAsString() != json && dataDir.createDirectory())
+            cache.replaceWithText (json);
+        return;
+    }
+
+    auto cached = juce::JSON::parse (cache);
+    if (auto* a = cached.getArray())
+        for (auto& e : *a)
+            addParameter (new ProxyParameter (e["id"].toString(), e["name"].toString(), (float) e["default"], nullptr));
+}
 
 bool PluginProcessor::isBusesLayoutSupported (const BusesLayout& layout) const
 {
@@ -69,14 +121,66 @@ juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginE
 
 void PluginProcessor::getStateInformation (juce::MemoryBlock& dest)
 {
-    dest = sb.isLoaded() ? sb.getState() : unappliedState;
+    if (! sb.isLoaded())
+    {
+        dest = lastRawState;   // keep the project's state exactly as it was
+        return;
+    }
+    const juce::ScopedLock sl (shellLock);
+    dest = ShaperShellState::pack (sb.getState(), shell);
 }
 
 void PluginProcessor::setStateInformation (const void* data, int size)
 {
     juce::MemoryBlock m (data, (size_t) size);
-    if (! sb.setState (m))
-        unappliedState = m;
+    lastRawState = m;
+    juce::MemoryBlock sbState;
+    juce::var block;
+    if (! ShaperShellState::unpack (m, sbState, block)) return;
+    {
+        const juce::ScopedLock sl (shellLock);
+        shell = block.isObject() ? block : juce::var (new juce::DynamicObject());
+    }
+    sb.setState (sbState);
+    triggerAsyncUpdate();
+}
+
+bool PluginProcessor::loadPreset (const juce::MemoryBlock& blob, const juce::String& id, const juce::String& name)
+{
+    if (! sb.setPresetBlob (blob)) return false;
+    {
+        const juce::ScopedLock sl (shellLock);
+        if (auto* o = shell.getDynamicObject())
+        {
+            o->setProperty ("presetId", id);
+            o->setProperty ("presetName", name);
+        }
+    }
+    for (auto* p : getParameters())
+        if (auto* proxy = dynamic_cast<ProxyParameter*> (p)) proxy->reportIfChanged();
+    updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
+    triggerAsyncUpdate();
+    return true;
+}
+
+juce::String PluginProcessor::currentPresetId() const { return getShellSetting ("presetId").toString(); }
+juce::String PluginProcessor::currentPresetName() const { return getShellSetting ("presetName").toString(); }
+
+juce::var PluginProcessor::getShellSetting (const juce::Identifier& key) const
+{
+    const juce::ScopedLock sl (shellLock);
+    return shell.getProperty (key, {});
+}
+
+void PluginProcessor::setShellSetting (const juce::Identifier& key, const juce::var& v)
+{
+    const juce::ScopedLock sl (shellLock);
+    if (auto* o = shell.getDynamicObject()) o->setProperty (key, v);
+}
+
+void PluginProcessor::handleAsyncUpdate()
+{
+    if (onPresetChanged) onPresetChanged();
 }
 }
 

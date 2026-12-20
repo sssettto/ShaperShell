@@ -1,13 +1,25 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "host/HostedShaperBox.h"
+#include <functional>
 
 namespace shapershell
 {
-class PluginProcessor : public juce::AudioProcessor
+class PluginProcessor : public juce::AudioProcessor,
+                        private juce::AsyncUpdater
 {
 public:
+    struct Options
+    {
+        // Loads ShaperBox into the given host. Default: ShaperBox's AU inside ShaperShell's AU,
+        // its VST3 otherwise.
+        std::function<bool (host::HostedShaperBox&, juce::String& error)> loader;
+        juce::File dataDir;        // where params-<format>.json is cached; default ~/Music/ShaperShell
+        juce::String formatName;   // "au" or "vst3"; default from the wrapper type
+    };
+
     PluginProcessor();
+    explicit PluginProcessor (Options);
     ~PluginProcessor() override;
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
@@ -37,10 +49,26 @@ public:
     host::HostedShaperBox& shaperBox() { return sb; }
     const juce::String& loadError() const { return error; }
 
+    // Loads a raw "#zip#" preset into ShaperBox and remembers which one it is.
+    bool loadPreset (const juce::MemoryBlock& blob, const juce::String& id, const juce::String& name);
+    juce::String currentPresetId() const;
+    juce::String currentPresetName() const;
+
+    // ShaperShell's own saved settings (panelOpen, lastSection), saved with the project.
+    juce::var getShellSetting (const juce::Identifier&) const;
+    void setShellSetting (const juce::Identifier&, const juce::var&);
+
+    std::function<void()> onPresetChanged;   // message thread; set by the editor
+
 private:
+    void createParameters (const juce::String& formatName, const juce::File& dataDir);
+    void handleAsyncUpdate() override;
+
     host::HostedShaperBox sb;
     juce::String error;
-    juce::MemoryBlock unappliedState;   // kept when ShaperBox can't load, returned unchanged on save
+    juce::MemoryBlock lastRawState;   // returned unchanged on save while ShaperBox can't load
+    juce::var shell;                  // DynamicObject: presetId, presetName, panelOpen, lastSection
+    mutable juce::CriticalSection shellLock;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PluginProcessor)
 };
