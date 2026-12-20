@@ -51,5 +51,5 @@ ShaperBox vs. a second ShaperBox instance also gives 0 for presets without the N
 - Harness finding: VST3 ignores enabling the sidechain bus after `prepareToPlay`; `sbprobe` now enables buses first (ShaperShell's `HostedShaperBox` already did).
 - Test-harness finding: ShaperShell's own host-side state nests ShaperBox's host-side state one level down (AU: plist inside `jucePluginState`; VST3: inside the component state).
 
-### In Ableton, with the user
-(pending)
+### In Ableton, with the user (PASSED)
+2026-12-20: the user tested ShaperShell in Ableton Live 12 (editor and licence, shape editing, sidechain-triggered HEADPHONE preset, MIDI triggering, window following ShaperBox's scale, VST3 version) and reported: "seems to work!".
