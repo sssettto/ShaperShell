@@ -6,3 +6,4 @@ __pycache__/
 /drum-kit-reorg-design.md
 /scripts/reorg/
 /docs/superpowers/plans/2026-12-17-drum-kit-reorg.md
+build*.log

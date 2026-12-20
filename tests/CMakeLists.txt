@@ -1,0 +1,12 @@
+juce_add_console_app(shapershell_tests PRODUCT_NAME "shapershell_tests")
+target_sources(shapershell_tests PRIVATE
+    smoke_test.cpp)
+target_compile_definitions(shapershell_tests PRIVATE
+    JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
+    SHAPERSHELL_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
+    SHAPERSHELL_REPO="${CMAKE_SOURCE_DIR}")
+target_link_libraries(shapershell_tests PRIVATE
+    shapershell_core Catch2::Catch2WithMain
+    juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+include(${Catch2_SOURCE_DIR}/extras/Catch.cmake)
+catch_discover_tests(shapershell_tests DISCOVERY_MODE PRE_TEST)
