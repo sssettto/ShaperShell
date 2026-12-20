@@ -10,6 +10,10 @@ namespace shapershell
     // A preset file's stem: NFC, trimmed, a leading "[SHAPERBOX]" removed.
     juce::String cleanPresetName (const juce::String& fileStem);
 
+    // A file/folder name macOS accepts: no '/', ':', '\\' or control characters, not hidden,
+    // at most 120 characters, never empty ("untitled").
+    juce::String safeFileName (const juce::String& name);
+
     // Unicode NFC normalisation (macOS file names are often NFD).
     juce::String toNFC (const juce::String&);
 }

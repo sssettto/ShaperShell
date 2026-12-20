@@ -35,4 +35,13 @@ juce::String cleanPresetName (const juce::String& fileStem)
         s = s.substring (11).trim();
     return s;
 }
+juce::String safeFileName (const juce::String& name)
+{
+    juce::String s;
+    for (auto c : toNFC (name))
+        s << ((c == '/' || c == ':' || c == '\\' || c < 32) ? juce::juce_wchar ('_') : c);
+    s = s.trim().trimCharactersAtStart (".");
+    if (s.isEmpty()) s = "untitled";
+    return s.substring (0, 120);
+}
 }

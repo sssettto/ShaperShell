@@ -22,17 +22,6 @@ namespace
         return tmp.overwriteTargetFileWithTemporary();
     }
 
-    // A file/folder name macOS accepts: no '/', ':' or control characters, not hidden, not too long.
-    juce::String safeName (const juce::String& name)
-    {
-        juce::String s;
-        for (auto c : toNFC (name))
-            s << ((c == '/' || c == ':' || c == '\\' || c < 32) ? juce::juce_wchar ('_') : c);
-        s = s.trim().trimCharactersAtStart (".");
-        if (s.isEmpty()) s = "untitled";
-        return s.substring (0, 120);
-    }
-
     juce::File uniqueChild (const juce::File& dir, const juce::String& base, const juce::String& ext)
     {
         auto f = dir.getChildFile (base + ext);
@@ -127,7 +116,7 @@ juce::String BankLibrary::createBank (const juce::String& displayName, const juc
     for (int n = 2; taken.contains (unique); ++n)
         unique = name + " " + juce::String (n);
 
-    auto dir = uniqueChild (rootDir, safeName (unique), {});
+    auto dir = uniqueChild (rootDir, safeFileName (unique), {});
     if (! dir.createDirectory()) return {};
     auto* obj = new juce::DynamicObject();
     obj->setProperty ("displayName", unique);
@@ -153,7 +142,7 @@ bool BankLibrary::addPreset (const juce::String& bankId, const juce::String& dis
     if (list == nullptr) return false;
 
     auto name = toNFC (displayName).trim();
-    auto file = uniqueChild (dir, safeName (name), ".sbstate");
+    auto file = uniqueChild (dir, safeFileName (name), ".sbstate");
     if (! file.replaceWithData (blob.getData(), blob.getSize())) return false;
 
     auto* p = new juce::DynamicObject();
