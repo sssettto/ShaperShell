@@ -1,0 +1,10 @@
+#pragma once
+#include <juce_core/juce_core.h>
+
+namespace shapershell
+{
+    // The module list ShaperBox's library stores for a preset: ids of modules whose
+    // VISIBLE flag is set, "dynamics" named "compressor", "time" first, otherwise in
+    // state order. Empty if the blob is not a ShaperBox state.
+    juce::StringArray visibleModules (const juce::MemoryBlock& blob);
+}

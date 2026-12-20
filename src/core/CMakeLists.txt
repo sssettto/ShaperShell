@@ -4,7 +4,9 @@
 add_library(shapershell_core INTERFACE)
 target_sources(shapershell_core INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/Version.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/StateExtract.cpp)
+    ${CMAKE_CURRENT_SOURCE_DIR}/StateExtract.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/StateInfo.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Naming.cpp)
 target_include_directories(shapershell_core INTERFACE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(shapershell_core INTERFACE
     juce::juce_core juce::juce_data_structures juce::juce_cryptography z "-framework CoreFoundation")

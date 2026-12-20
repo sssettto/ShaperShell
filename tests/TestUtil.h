@@ -12,20 +12,27 @@ namespace testutil
         return juce::MD5 (m.getData(), m.getSize()).toHexString();
     }
 
-    // golden.csv rows: relative path -> md5 (or "NONE")
-    inline std::map<juce::String, juce::String> readGolden (const juce::File& csv)
+    struct Golden { juce::String md5; juce::StringArray modules; };
+
+    // golden.csv rows "path,md5,modules" (modules ';'-joined): path -> answer
+    inline std::map<juce::String, Golden> readGolden (const juce::File& csv)
     {
-        std::map<juce::String, juce::String> out;
+        std::map<juce::String, Golden> out;
         juce::StringArray lines;
         lines.addLines (csv.loadFileAsString());
         for (auto& l : lines)
         {
             if (l.trim().isEmpty()) continue;
-            auto comma = l.lastIndexOfChar (',');
-            auto path = l.substring (0, comma);
+            auto c2 = l.lastIndexOfChar (',');
+            auto c1 = l.substring (0, c2).lastIndexOfChar (',');
+            auto path = l.substring (0, c1);
             if (path.startsWithChar ('"') && path.endsWithChar ('"'))
                 path = path.substring (1, path.length() - 1).replace ("\"\"", "\"");
-            out[path] = l.substring (comma + 1).trim();
+            Golden g;
+            g.md5 = l.substring (c1 + 1, c2).trim();
+            g.modules.addTokens (l.substring (c2 + 1).trim(), ";", {});
+            g.modules.removeEmptyStrings();
+            out[path] = g;
         }
         return out;
     }

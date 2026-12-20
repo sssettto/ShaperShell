@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include "core/StateExtract.h"
+#include "core/StateInfo.h"
 #include "TestUtil.h"
 
 using namespace shapershell;
@@ -8,14 +9,14 @@ TEST_CASE("extractState matches the reference tool on one preset per bank")
 {
     auto golden = testutil::readGolden (testutil::fixtures().getChildFile ("golden.csv"));
     REQUIRE (golden.size() == 9);   // .fst/.fxp only; sample.vstpreset/.aupreset are tested separately
-    for (auto& [rel, md5] : golden)
+    for (auto& [rel, g] : golden)
     {
         auto f = testutil::fixtures().getChildFile ("files").getChildFile (rel);
         INFO (rel.toStdString());
         REQUIRE (f.existsAsFile());
         auto blob = extractState (f);
         REQUIRE (blob.has_value());
-        REQUIRE (testutil::md5 (*blob) == md5);
+        REQUIRE (testutil::md5 (*blob) == g.md5);
     }
 }
 
@@ -47,7 +48,7 @@ TEST_CASE("detectFormat goes by extension, ignoring case")
     REQUIRE (detectFormat (juce::File ("/x/a.pdf")) == PresetFormat::Unknown);
 }
 
-TEST_CASE("all bank presets on the USB match the reference tool", "[real]")
+TEST_CASE("all bank presets on the USB match the reference tool (state and module list)", "[real]")
 {
     if (juce::SystemStats::getEnvironmentVariable ("SHAPERSHELL_REAL_BANKS", {}).isEmpty())
         SKIP ("set SHAPERSHELL_REAL_BANKS=1 to run");
@@ -65,13 +66,13 @@ TEST_CASE("all bank presets on the USB match the reference tool", "[real]")
     for (auto& folder : folders)
     {
         // golden.py writes paths relative to each folder; try both roots.
-        for (auto& [rel, md5] : testutil::readGolden (csv))
+        for (auto& [rel, g] : testutil::readGolden (csv))
         {
             auto f = juce::File (folder).getChildFile (rel);
             if (! f.existsAsFile()) continue;
             ++checked;
             auto blob = extractState (f);
-            if (blob && testutil::md5 (*blob) == md5) ++matched;
+            if (blob && testutil::md5 (*blob) == g.md5 && visibleModules (*blob) == g.modules) ++matched;
             else UNSCOPED_INFO ("mismatch: " << f.getFullPathName());
         }
     }
