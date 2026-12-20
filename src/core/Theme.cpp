@@ -107,9 +107,11 @@ juce::Array<Theme> builtinThemes()
     return {
         paletteTheme ("Original", {}),
         paletteTheme ("Light", {
-            { "background", 0xfff2f2f4 }, { "panel-dark", 0xffe9e9ec }, { "panel", 0xffe2e2e6 },
-            { "panel-raised", 0xffd4d4d9 }, { "grid", 0xffc6c6cc }, { "grid-strong", 0xffb0b0b7 },
-            { "text-dim", 0xff55555c }, { "text", 0xff18181b }, { "accent", 0xffdf6a00 },
+            // ShaperBox's greys turned over by perceived lightness (CIE L* = 97 - L*), so each
+            // pair is as easy to tell apart as in the dark original.
+            { "background", 0xffebebee }, { "panel-dark", 0xffe0e0e4 }, { "panel", 0xffd7d7dc },
+            { "panel-raised", 0xffc2c2c8 }, { "grid", 0xffb5b5bc }, { "grid-strong", 0xffa3a3ab },
+            { "text-dim", 0xff404047 }, { "text", 0xff111114 }, { "accent", 0xffdf6a00 },
             { "module-time-dark", 0xff6fae45 }, { "dot-yellow", 0xffd9b400 } }),
         paletteTheme ("Dusk", {
             { "background", 0xff14121f }, { "panel-dark", 0xff1b1829 }, { "panel", 0xff221e33 },
