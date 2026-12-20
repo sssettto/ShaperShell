@@ -61,11 +61,6 @@ ShaperBox vs. a second ShaperBox instance also gives 0 for presets without the N
 - Palette measured from two user screenshots (browser and Time editor) with `tools/palette.py`: `docs/shaperbox-palette.json` (21 slots).
 - Result: theming applies to ShaperBox's editor (not browser-only).
 
-## Task 14: browser check in Ableton (2026-12-20) — PASSED
-
-- User, after the checklist (banks incl. SPACELOVE, search, loading, import while Ableton open, trash, dice, ShaperBox Save, .fxp export, restart persistence): "seems to work!"
-- Open issue raised by the user: the browser makes the window 300 px wider, pushing ShaperBox's editor off-screen. To be addressed next.
-
 ## Task 14: browser in Ableton (2026-12-20)
 
 - User opened ShaperShell in Ableton after the update: "seems to work!" Screenshot shows all
