@@ -60,3 +60,8 @@ ShaperBox vs. a second ShaperBox instance also gives 0 for presets without the N
 - With the test cube (all hues rotated 180°), the user opened ShaperShell in Ableton and sent a screenshot: ShaperBox's editor was recoloured (orange logo → cyan, Time green → purple, greys unchanged). User: "looks like it worked". Editing and animation were not reported on separately; Task 15's manual check covers them again.
 - Palette measured from two user screenshots (browser and Time editor) with `tools/palette.py`: `docs/shaperbox-palette.json` (21 slots).
 - Result: theming applies to ShaperBox's editor (not browser-only).
+
+## Task 14: browser check in Ableton (2026-12-20) — PASSED
+
+- User, after the checklist (banks incl. SPACELOVE, search, loading, import while Ableton open, trash, dice, ShaperBox Save, .fxp export, restart persistence): "seems to work!"
+- Open issue raised by the user: the browser makes the window 300 px wider, pushing ShaperBox's editor off-screen. To be addressed next.
