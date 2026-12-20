@@ -1,0 +1,81 @@
+#include <catch2/catch_test_macros.hpp>
+#include "core/StateExtract.h"
+#include "TestUtil.h"
+
+using namespace shapershell;
+
+TEST_CASE("extractState matches the reference tool on one preset per bank")
+{
+    auto golden = testutil::readGolden (testutil::fixtures().getChildFile ("golden.csv"));
+    REQUIRE (golden.size() == 9);
+    for (auto& [rel, md5] : golden)
+    {
+        auto f = testutil::fixtures().getChildFile ("files").getChildFile (rel);
+        INFO (rel.toStdString());
+        REQUIRE (f.existsAsFile());
+        auto blob = extractState (f);
+        REQUIRE (blob.has_value());
+        REQUIRE (testutil::md5 (*blob) == md5);
+    }
+}
+
+TEST_CASE("a truncated preset gives no state")
+{
+    testutil::TempDir t;
+    auto src = testutil::fixtures().getChildFile ("files/GOXAN-#DEEPINURMOM.fst");
+    juce::MemoryBlock all;
+    REQUIRE (src.loadFileAsData (all));
+    auto cut = t.dir.getChildFile ("cut.fst");
+    REQUIRE (cut.replaceWithData (all.getData(), 200));
+    REQUIRE_FALSE (extractState (cut).has_value());
+}
+
+TEST_CASE("a text file gives no state")
+{
+    testutil::TempDir t;
+    auto txt = t.dir.getChildFile ("readme.txt");
+    REQUIRE (txt.replaceWithText ("hello #zip# nothing here"));
+    REQUIRE_FALSE (extractState (txt).has_value());
+}
+
+TEST_CASE("detectFormat goes by extension, ignoring case")
+{
+    REQUIRE (detectFormat (juce::File ("/x/X.FXP")) == PresetFormat::Fxp);
+    REQUIRE (detectFormat (juce::File ("/x/a.fst")) == PresetFormat::Fst);
+    REQUIRE (detectFormat (juce::File ("/x/a.vstpreset")) == PresetFormat::VstPreset);
+    REQUIRE (detectFormat (juce::File ("/x/a.aupreset")) == PresetFormat::AuPreset);
+    REQUIRE (detectFormat (juce::File ("/x/a.pdf")) == PresetFormat::Unknown);
+}
+
+TEST_CASE("all bank presets on the USB match the reference tool", "[real]")
+{
+    if (juce::SystemStats::getEnvironmentVariable ("SHAPERSHELL_REAL_BANKS", {}).isEmpty())
+        SKIP ("set SHAPERSHELL_REAL_BANKS=1 to run");
+    juce::File repo (SHAPERSHELL_REPO);
+    testutil::TempDir t;
+    auto csv = t.dir.getChildFile ("real.csv");
+    juce::StringArray folders { "/Volumes/SANDISK USB/banks/shaperbox",
+                                juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("Cableguys").getFullPathName() };
+    juce::ChildProcess py;
+    juce::StringArray cmd { "/usr/bin/python3", "-I", repo.getChildFile ("tools/golden.py").getFullPathName(), csv.getFullPathName() };
+    cmd.addArray (folders);
+    REQUIRE (py.start (cmd));
+    py.waitForProcessToFinish (600000);
+    int checked = 0, matched = 0;
+    for (auto& folder : folders)
+    {
+        // golden.py writes paths relative to each folder; try both roots.
+        for (auto& [rel, md5] : testutil::readGolden (csv))
+        {
+            auto f = juce::File (folder).getChildFile (rel);
+            if (! f.existsAsFile()) continue;
+            ++checked;
+            auto blob = extractState (f);
+            if (blob && testutil::md5 (*blob) == md5) ++matched;
+            else UNSCOPED_INFO ("mismatch: " << f.getFullPathName());
+        }
+    }
+    std::cout << matched << "/" << checked << " match\n";
+    REQUIRE (checked == 685);
+    REQUIRE (matched == checked);
+}

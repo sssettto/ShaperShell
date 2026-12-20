@@ -3,7 +3,8 @@
 # its own copy of the JUCE modules, which avoids duplicate JUCE symbols.
 add_library(shapershell_core INTERFACE)
 target_sources(shapershell_core INTERFACE
-    ${CMAKE_CURRENT_SOURCE_DIR}/Version.cpp)
+    ${CMAKE_CURRENT_SOURCE_DIR}/Version.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/StateExtract.cpp)
 target_include_directories(shapershell_core INTERFACE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(shapershell_core INTERFACE
-    juce::juce_core juce::juce_data_structures juce::juce_cryptography)
+    juce::juce_core juce::juce_data_structures juce::juce_cryptography z)
