@@ -1,15 +1,31 @@
 #pragma once
 #include <juce_graphics/juce_graphics.h>
+#include "core/ShellSettings.h"
 
 namespace shapershell::ui
 {
     // When the browser drawer opens and closes. It slides out over ShaperBox's left side when the
     // pointer rests on the window's left edge, and slides away when the pointer leaves it.
-    // Positions are in the plugin window's coordinates; times in milliseconds.
+    // Positions are measured from the drawer's edge (see fromEdge); times in milliseconds.
     class DrawerLogic
     {
     public:
-        static constexpr int kHandle = 5, kWidth = 300;
+        static constexpr int kHandle = 16, kWidth = 300;
+
+        // Geometry. The handle sits beside ShaperBox (the window is ShaperBox plus the handle);
+        // the drawer's view is the panel plus the handle, sliding over ShaperBox from that side.
+        static int windowWidthFor (int innerWidth) { return innerWidth + kHandle; }
+        static int innerX (DrawerSide s) { return s == DrawerSide::Left ? kHandle : 0; }
+        static int drawerX (DrawerSide s, int windowWidth, float openAmount)
+        {
+            const int shown = juce::roundToInt (openAmount * (float) kWidth);
+            return s == DrawerSide::Left ? shown - kWidth : windowWidth - kHandle - shown;
+        }
+        // A window position measured from the drawer's own edge (mirrored for the right side).
+        static juce::Point<int> fromEdge (DrawerSide s, juce::Point<int> p, int windowWidth)
+        {
+            return s == DrawerSide::Left ? p : juce::Point<int> (windowWidth - 1 - p.x, p.y);
+        }
         static constexpr double kOpenDelayMs = 250, kCloseDelayMs = 500;
 
         bool isOpen() const { return openNow; }

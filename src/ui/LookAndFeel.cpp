@@ -105,6 +105,21 @@ void IconButton::paintButton (juce::Graphics& g, bool over, bool down)
             g.strokePath (path, stroke);
             return;
         }
+        case Icon::Gear:
+        {
+            const float r = s * 0.62f;
+            g.drawEllipse (juce::Rectangle<float> (r * 2, r * 2).withCentre (c), 1.4f);
+            g.drawEllipse (juce::Rectangle<float> (r * 0.7f, r * 0.7f).withCentre (c), 1.2f);
+            for (int i = 0; i < 8; ++i)
+            {
+                const float a = juce::MathConstants<float>::twoPi * (float) i / 8.0f;
+                const juce::Point<float> dir (std::sin (a), -std::cos (a));
+                path.startNewSubPath (c + dir * r);
+                path.lineTo (c + dir * (r + s * 0.35f));
+            }
+            g.strokePath (path, juce::PathStrokeType (2.0f));
+            return;
+        }
         case Icon::Dice:
         {
             auto box = juce::Rectangle<float> (s * 2.4f, s * 2.4f).withCentre (c);

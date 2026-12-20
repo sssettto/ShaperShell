@@ -10,6 +10,7 @@ PluginEditor::PluginEditor (PluginProcessor& p) : AudioProcessorEditor (p), proc
 
     drawer = std::make_unique<ui::Drawer> (*this, std::make_unique<ui::BrowserPanel> (proc));
     proc.onPresetChanged = [this] { drawer->panel().presetChanged(); };
+    drawer->panel().onSettingsChanged = [this] { updateSize(); };
 
     if (inner != nullptr)
     {
@@ -29,7 +30,7 @@ PluginEditor::PluginEditor (PluginProcessor& p) : AudioProcessorEditor (p), proc
 
 void PluginEditor::updateSize()
 {
-    const int w = inner != nullptr ? inner->getWidth() : 520;
+    const int w = ui::DrawerLogic::windowWidthFor (inner != nullptr ? inner->getWidth() : 520);
     const int h = inner != nullptr ? inner->getHeight() : 480;
     if (getWidth() == w && getHeight() == h) resized();
     else setSize (w, h);
@@ -53,14 +54,14 @@ void PluginEditor::paint (juce::Graphics& g)
         g.setColour (juce::Colours::white);
         g.drawFittedText ("ShaperBox 3 could not be loaded.\n" + proc.loadError()
                               + "\nAudio is passing through unchanged.",
-                          getLocalBounds().withTrimmedLeft (ui::DrawerLogic::kHandle).reduced (16),
+                          getLocalBounds().withTrimmedLeft (ui::DrawerLogic::innerX (drawer->side())).reduced (16),
                           juce::Justification::centred, 4);
     }
 }
 
 void PluginEditor::resized()
 {
-    if (inner != nullptr) inner->setTopLeftPosition (0, 0);
+    if (inner != nullptr) inner->setTopLeftPosition (ui::DrawerLogic::innerX (drawer->side()), 0);
     if (drawer != nullptr) drawer->windowChanged();
 }
 

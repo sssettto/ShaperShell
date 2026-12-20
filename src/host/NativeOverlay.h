@@ -1,5 +1,6 @@
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
+#include "OverlayRoute.h"
 
 namespace shapershell::host
 {
@@ -14,4 +15,18 @@ namespace shapershell::host
     // For checks: the overlay's view is in front of its siblings, and a click at `p` (in the
     // overlay's parent view) lands on it. Also reports how many sibling views there are.
     bool overlayIsInFront (juce::Component& overlay, juce::Point<int> p, int& siblings);
+
+    // While started, mouse events over the overlay's view go to the overlay and not to the
+    // views underneath (ShaperBox's editor), following OverlayRouter's rules.
+    class OverlayEventFilter
+    {
+    public:
+        OverlayEventFilter();
+        ~OverlayEventFilter();
+        void start (juce::Component& overlay);
+        void stop();
+    private:
+        struct Impl;
+        std::unique_ptr<Impl> impl;
+    };
 }

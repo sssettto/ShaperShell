@@ -1,6 +1,8 @@
 juce_add_console_app(shapershell_tests PRODUCT_NAME "shapershell_tests")
 target_sources(shapershell_tests PRIVATE
     smoke_test.cpp
+    overlay_route_test.cpp
+    shell_settings_test.cpp
     juce_shutdown.cpp
     state_wrap_test.cpp
     hosted_shaperbox_test.cpp

@@ -6,6 +6,7 @@
 #include "core/ShaperBoxLibrary.h"
 #include "core/UserLists.h"
 #include "core/RandomPicker.h"
+#include "core/ShellSettings.h"
 
 namespace shapershell
 {
@@ -24,6 +25,9 @@ namespace ui
         ~BrowserPanel() override;
 
         std::function<void()> onCloseRequested;            // the close button (the drawer slides away)
+        std::function<void()> onSettingsChanged;           // e.g. the drawer moved to the other side
+        const ShellSettings& settings() const { return shellSettings; }
+        void showSettings (bool);
         bool isBusy() const;                                // a menu, dialog or folder chooser is up
         bool isTyping() const { return search.hasKeyboardFocus (false); }
 
@@ -65,12 +69,15 @@ namespace ui
         void bankMenu (int bankIndex);
         void saveCurrentToBank();
         void updateFooter();
+        void updateSettingsPage();
 
         PluginProcessor& proc;
         ShellLookAndFeel lookAndFeel;
         BankLibrary lib;
         ShaperBoxLibrary sbLib;
         UserLists lists;
+        ShellSettings shellSettings;
+        bool settingsShown = false;
         RandomPicker picker;
         SbIndex sbIndex;                       // background thread only
         bool migrationChecked = false;         // background thread only
@@ -85,10 +92,15 @@ namespace ui
         IconButton refreshButton { "Refresh", IconButton::Icon::Refresh },
                    collapseButton { "Close the browser", IconButton::Icon::Collapse },
                    randomButton { "Random preset from this list", IconButton::Icon::Dice },
+                   gearButton { "Settings", IconButton::Icon::Gear },
                    prevButton { "Previous preset", IconButton::Icon::Previous },
                    nextButton { "Next preset", IconButton::Icon::Next };
         juce::TextButton importButton { "Import" }, saveButton { "Save to bank" };
         juce::Viewport viewport;
+        juce::Component settingsPage;
+        SectionView sideChoice, themeChoice;
+        juce::Label themeNote;
+        juce::TextButton backButton { "Back to presets" };
         juce::Component content;
         SectionView quick, banks, shaperBox, subs;
         juce::Label listTitle, currentLabel;

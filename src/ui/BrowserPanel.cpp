@@ -36,6 +36,28 @@ BrowserPanel::BrowserPanel (PluginProcessor& p) : proc (p)
     importButton.setColour (juce::TextButton::buttonColourId, Palette::current().accent);
     importButton.setColour (juce::TextButton::textColourOffId, Palette::current().bar);
     collapseButton.onClick = [this] { if (onCloseRequested) onCloseRequested(); };
+    gearButton.onClick = [this] { showSettings (! settingsShown); };
+    backButton.onClick = [this] { showSettings (false); };
+    sideChoice.setTitle ("Drawer side");
+    sideChoice.onClick = [this] (int i)
+    {
+        shellSettings.setDrawerSide (i == 0 ? DrawerSide::Left : DrawerSide::Right);
+        updateSettingsPage();
+        if (onSettingsChanged) onSettingsChanged();
+    };
+    themeChoice.setTitle ("Theme");
+    themeChoice.onClick = [this] (int) { updateSettingsPage(); };
+    themeNote.setText ("Light, more themes and a colour editor for every colour come in the theme update.",
+                       juce::dontSendNotification);
+    themeNote.setFont (juce::FontOptions (12.0f));
+    themeNote.setColour (juce::Label::textColourId, Palette::current().textDim);
+    themeNote.setJustificationType (juce::Justification::topLeft);
+    for (juce::Component* c : { (juce::Component*) &sideChoice, (juce::Component*) &themeChoice,
+                                (juce::Component*) &themeNote, (juce::Component*) &backButton })
+        settingsPage.addAndMakeVisible (c);
+    addChildComponent (settingsPage);
+    addAndMakeVisible (gearButton);
+    updateSettingsPage();
     for (juce::Component* c : { (juce::Component*) &refreshButton, (juce::Component*) &importButton,
                                 (juce::Component*) &collapseButton, (juce::Component*) &viewport,
                                 (juce::Component*) &prevButton, (juce::Component*) &nextButton,
@@ -631,6 +653,36 @@ void BrowserPanel::saveCurrentToBank()
 }
 
 //==============================================================================
+void BrowserPanel::showSettings (bool show)
+{
+    settingsShown = show;
+    viewport.setVisible (! show);
+    settingsPage.setVisible (show);
+    gearButton.setToggleState (show, juce::dontSendNotification);
+    updateSettingsPage();
+    resized();
+}
+
+void BrowserPanel::updateSettingsPage()
+{
+    const bool left = shellSettings.drawerSide() == DrawerSide::Left;
+    sideChoice.setChips ({ "Left", "Right" });
+    sideChoice.setSelected (left ? 0 : 1);
+    themeChoice.setChips ({ "Original" });
+    themeChoice.setSelected (0);
+    collapseButton.setIcon (left ? IconButton::Icon::Collapse : IconButton::Icon::Expand);
+    const int w = juce::jmax (100, settingsPage.getWidth());
+    int y = 6;
+    for (auto* s : { &sideChoice, &themeChoice })
+    {
+        s->setBounds (0, y, w, s->heightForWidth (w));
+        y += s->getHeight();
+    }
+    themeNote.setBounds (8, y, w - 16, 40);
+    y += 52;
+    backButton.setBounds (10, y, 130, 26);
+}
+
 bool BrowserPanel::isBusy() const
 {
     return choosing || juce::ModalComponentManager::getInstance()->getNumModalComponents() > 0;
@@ -655,6 +707,8 @@ void BrowserPanel::resized()
     auto header = r.removeFromTop (kHeaderHeight).reduced (8, 8);
     collapseButton.setBounds (header.removeFromRight (22));
     header.removeFromRight (4);
+    gearButton.setBounds (header.removeFromRight (24));
+    header.removeFromRight (4);
     importButton.setBounds (header.removeFromRight (60));
     header.removeFromRight (4);
     refreshButton.setBounds (header.removeFromRight (28));
@@ -669,6 +723,8 @@ void BrowserPanel::resized()
     currentLabel.setBounds (footer);
 
     viewport.setBounds (r);
+    settingsPage.setBounds (r);
+    updateSettingsPage();
     layoutContent();
 }
 }

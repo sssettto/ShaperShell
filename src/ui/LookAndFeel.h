@@ -14,12 +14,13 @@ namespace shapershell::ui
         void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&, bool over, bool down) override;
     };
 
-    // Small square buttons drawn as icons: refresh, collapse, expand, dice, previous, next.
+    // Small square buttons drawn as icons: refresh, collapse, expand, dice, previous, next, gear.
     class IconButton : public juce::Button
     {
     public:
-        enum class Icon { Refresh, Collapse, Expand, Dice, Previous, Next };
+        enum class Icon { Refresh, Collapse, Expand, Dice, Previous, Next, Gear };
         IconButton (const juce::String& name, Icon);
+        void setIcon (Icon i) { icon = i; repaint(); }
         void paintButton (juce::Graphics&, bool over, bool down) override;
     private:
         Icon icon;

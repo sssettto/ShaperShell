@@ -11,6 +11,7 @@ target_sources(shapershell_core INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/Importer.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ShaperBoxLibrary.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UserLists.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/ShellSettings.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/RandomPicker.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/FxpExport.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ShaperShellState.cpp

@@ -1,13 +1,15 @@
 #pragma once
 #include "BrowserPanel.h"
 #include "DrawerLogic.h"
+#include "host/NativeOverlay.h"
 
 namespace shapershell::ui
 {
-    // The browser as a drawer over ShaperBox's left side. ShaperBox's editor is a native view,
-    // which would cover anything drawn in the plugin window itself, so the drawer sits on its
-    // own native view on top (added to the desktop inside the window's view). Closed, only a
-    // 5 px handle on the window's left edge shows. The window stays exactly ShaperBox's size.
+    // The browser as a drawer over ShaperBox's editor, from the left or right (a setting).
+    // Closed, only a 16 px handle with an orange pull tab shows, beside ShaperBox. ShaperBox's
+    // editor is a native view that would cover anything drawn in the plugin window itself, so
+    // the drawer sits on its own native view on top, and an event filter keeps the mouse
+    // events over it away from ShaperBox.
     class Drawer : public juce::Component,
                    public juce::FileDragAndDropTarget,
                    private juce::Timer
@@ -17,7 +19,8 @@ namespace shapershell::ui
         ~Drawer() override;
 
         BrowserPanel& panel() { return *browser; }
-        void windowChanged();   // the plugin window was resized, or got or lost its native view
+        DrawerSide side() const { return browser->settings().drawerSide(); }
+        void windowChanged();   // the plugin window was resized, got or lost its native view, or the side changed
         void detach();
         void setOpen (bool o) { o ? logic.open() : logic.close(); }
 
@@ -31,10 +34,13 @@ namespace shapershell::ui
 
     private:
         void timerCallback() override;
+        juce::Rectangle<int> handleArea() const;
+        void place();
         juce::Component& window;
         std::unique_ptr<BrowserPanel> browser;
         DrawerLogic logic;
-        float x = -(float) DrawerLogic::kWidth;
+        host::OverlayEventFilter events;
+        float amount = 0.0f;   // 0 closed .. 1 open
         int ticks = 0;
         bool edgeHot = false;
     };

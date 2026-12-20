@@ -157,3 +157,24 @@ TEST_CASE("after closing, the drawer reopens only once the pointer has left the 
     d.update (1460, edge, H, false, false, false);
     REQUIRE (d.isOpen());
 }
+
+TEST_CASE("the handle sits beside ShaperBox: the window is ShaperBox plus the handle")
+{
+    using DL = ui::DrawerLogic;
+    REQUIRE (DL::kHandle >= 12);
+    REQUIRE (DL::windowWidthFor (812) == 812 + DL::kHandle);
+
+    // left: handle at the window's left edge, ShaperBox to its right
+    REQUIRE (DL::innerX (DrawerSide::Left) == DL::kHandle);
+    REQUIRE (DL::drawerX (DrawerSide::Left, 828, 0.0f) == -DL::kWidth);          // only the handle shows
+    REQUIRE (DL::drawerX (DrawerSide::Left, 828, 1.0f) == 0);
+    // right: ShaperBox at 0, handle at the right edge
+    REQUIRE (DL::innerX (DrawerSide::Right) == 0);
+    REQUIRE (DL::drawerX (DrawerSide::Right, 828, 0.0f) == 828 - DL::kHandle);
+    REQUIRE (DL::drawerX (DrawerSide::Right, 828, 1.0f) == 828 - DL::kHandle - DL::kWidth);
+
+    // the rules see positions measured from the drawer's own edge
+    REQUIRE (DL::fromEdge (DrawerSide::Left, { 3, 50 }, 828) == juce::Point<int> (3, 50));
+    REQUIRE (DL::fromEdge (DrawerSide::Right, { 827, 50 }, 828) == juce::Point<int> (0, 50));
+    REQUIRE (DL::fromEdge (DrawerSide::Right, { 500, 50 }, 828) == juce::Point<int> (327, 50));
+}

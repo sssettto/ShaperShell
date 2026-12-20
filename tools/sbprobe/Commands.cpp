@@ -4,6 +4,7 @@
 #include "plugin/PluginProcessor.h"
 #include "ui/BrowserPanel.h"
 #include "plugin/PluginEditor.h"
+#include "ui/Drawer.h"
 #include "host/NativeOverlay.h"
 #include "core/ShaperShellState.h"
 #include <CoreFoundation/CoreFoundation.h>
@@ -370,11 +371,19 @@ static int uiSnap (const juce::StringArray& a)
     o.loader = [] (shapershell::host::HostedShaperBox& h, juce::String& e) { return h.load (shapershell::host::PluginFormat::VST3, 44100.0, 512, e); };
     o.formatName = "vst3";
     shapershell::PluginProcessor proc (o);
-    if (a.size() > 3) proc.setShellSetting ("lastSection", a[3]);
-    shapershell::ui::BrowserPanel panel (proc);
-    panel.setSize (a.size() > 2 ? a[1].getIntValue() : 300, a.size() > 2 ? a[2].getIntValue() : 820);
+    // section "settings" shows the settings page; "drawer" renders the whole drawer with its handle
+    const auto section = a.size() > 3 ? a[3] : juce::String();
+    if (section.isNotEmpty() && section != "settings" && section != "drawer") proc.setShellSetting ("lastSection", section);
+    juce::Component window;
+    window.setSize (900, a.size() > 2 ? a[2].getIntValue() : 820);
+    shapershell::ui::Drawer drawer (window, std::make_unique<shapershell::ui::BrowserPanel> (proc));
+    auto& panel = drawer.panel();
+    drawer.setSize (shapershell::ui::DrawerLogic::kWidth + shapershell::ui::DrawerLogic::kHandle, window.getHeight());
+    if (section != "drawer") panel.setSize (a.size() > 2 ? a[1].getIntValue() : 300, window.getHeight());
+    if (section == "settings") panel.showSettings (true);
     juce::MessageManager::getInstance()->runDispatchLoopUntil (6000);
-    auto img = panel.createComponentSnapshot (panel.getLocalBounds(), true, 2.0f);
+    juce::Component& shot = section == "drawer" ? (juce::Component&) drawer : (juce::Component&) panel;
+    auto img = shot.createComponentSnapshot (shot.getLocalBounds(), true, 2.0f);
     juce::FileOutputStream out (fileArg (a[0]));
     out.setPosition (0); out.truncate();
     juce::PNGImageFormat png;
