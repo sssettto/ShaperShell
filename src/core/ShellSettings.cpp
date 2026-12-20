@@ -5,16 +5,22 @@ namespace shapershell
 {
 juce::File ShellSettings::defaultFile() { return UserLists::defaultRoot().getChildFile ("settings.json"); }
 
-ShellSettings::ShellSettings (juce::File f) : file (std::move (f))
+ShellSettings::ShellSettings (juce::File f) : file (std::move (f)) { load(); }
+
+void ShellSettings::load()
 {
+    side = DrawerSide::Left;
+    themeName = "Original";
     const auto v = juce::JSON::parse (file.loadFileAsString());
     if (! v.isObject()) return;
     if (v["drawerSide"].toString() == "right") side = DrawerSide::Right;
     if (v["theme"].isString() && v["theme"].toString().isNotEmpty()) themeName = v["theme"].toString();
 }
 
-void ShellSettings::setDrawerSide (DrawerSide s) { side = s; save(); }
-void ShellSettings::setTheme (const juce::String& t) { themeName = t; save(); }
+// Each setter reads the file first, so a change made by another owner (another instance,
+// the theme store) is kept.
+void ShellSettings::setDrawerSide (DrawerSide s) { load(); side = s; save(); }
+void ShellSettings::setTheme (const juce::String& t) { load(); themeName = t; save(); }
 
 void ShellSettings::save() const
 {

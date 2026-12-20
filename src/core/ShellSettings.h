@@ -19,6 +19,7 @@ namespace shapershell
         void setTheme (const juce::String&);
 
     private:
+        void load();
         void save() const;
         juce::File file;
         DrawerSide side = DrawerSide::Left;

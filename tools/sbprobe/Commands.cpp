@@ -1,3 +1,4 @@
+#include "core/Theme.h"
 #include "Commands.h"
 #include "Probe.h"
 #include "host/StateWrap.h"
@@ -371,6 +372,9 @@ static int uiSnap (const juce::StringArray& a)
     o.loader = [] (shapershell::host::HostedShaperBox& h, juce::String& e) { return h.load (shapershell::host::PluginFormat::VST3, 44100.0, 512, e); };
     o.formatName = "vst3";
     shapershell::PluginProcessor proc (o);
+    // a[4]: a built-in theme to draw in (default Original)
+    for (auto& t : shapershell::builtinThemes())
+        if (t.name == a[4] || (a[4].isEmpty() && t.name == "Original")) shapershell::ui::Palette::applyTheme (t);
     // section "settings" shows the settings page; "drawer" renders the whole drawer with its handle
     const auto section = a.size() > 3 ? a[3] : juce::String();
     if (section.isNotEmpty() && section != "settings" && section != "drawer") proc.setShellSetting ("lastSection", section);
@@ -407,6 +411,10 @@ static int editorWin (const juce::StringArray& a)
     w.setVisible (true);
     if (a.size() > 1 && a[1] == "open")
         if (auto* pe = dynamic_cast<shapershell::PluginEditor*> (ed.get())) pe->getDrawer().setOpen (true);
+    // a[2]: show a built-in theme instead of the active one
+    for (auto& t : shapershell::builtinThemes())
+        if (t.name == a[2])
+            if (auto* pe = dynamic_cast<shapershell::PluginEditor*> (ed.get())) pe->showTheme (t);
     juce::MessageManager::getInstance()->runDispatchLoopUntil (3000);   // ShaperBox's view appears; the drawer slides out
     if (auto* pe = dynamic_cast<shapershell::PluginEditor*> (ed.get()))
     {

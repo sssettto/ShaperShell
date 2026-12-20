@@ -1,5 +1,4 @@
 #include "PluginEditor.h"
-#include "host/ColourCube.h"
 
 namespace shapershell
 {
@@ -8,6 +7,7 @@ PluginEditor::PluginEditor (PluginProcessor& p) : AudioProcessorEditor (p), proc
     if (auto* sbInst = proc.shaperBox().instance())
         inner.reset (sbInst->createEditorIfNeeded());
 
+    ui::Palette::applyTheme (themes->active());   // before the browser takes its colours
     drawer = std::make_unique<ui::Drawer> (*this, std::make_unique<ui::BrowserPanel> (proc));
     proc.onPresetChanged = [this] { drawer->panel().presetChanged(); };
     drawer->panel().onSettingsChanged = [this] { updateSize(); };
@@ -17,15 +17,24 @@ PluginEditor::PluginEditor (PluginProcessor& p) : AudioProcessorEditor (p), proc
         addAndMakeVisible (*inner);
         inner->addComponentListener (this);
 
-        // Theming check (gate 3): while ~/Music/ShaperShell/test-recolour exists,
-        // ShaperBox's editor is shown with every hue rotated by 180 degrees.
         recolour.exclude (drawer.get());
         recolour.attach (*this);
-        if (juce::File::getSpecialLocation (juce::File::userMusicDirectory)
-                .getChildFile ("ShaperShell/test-recolour").existsAsFile())
-            recolour.setCube (host::hueRotationCube (32, 180.0f), 32);
     }
+    showTheme (themes->active());
+    themes->addChangeListener (this);
     updateSize();
+}
+
+void PluginEditor::changeListenerCallback (juce::ChangeBroadcaster*) { showTheme (themes->active()); }
+
+void PluginEditor::showTheme (const Theme& t)
+{
+    ui::Palette::applyTheme (t);
+    if (inner != nullptr)
+        recolour.setCube (t.changesAnything() ? buildCube (t, 32) : juce::MemoryBlock(), 32);
+    drawer->panel().themeChanged();
+    drawer->repaint();
+    repaint();
 }
 
 void PluginEditor::updateSize()
@@ -38,6 +47,7 @@ void PluginEditor::updateSize()
 
 PluginEditor::~PluginEditor()
 {
+    themes->removeChangeListener (this);
     proc.onPresetChanged = nullptr;
     drawer->detach();
     if (inner != nullptr)
@@ -48,7 +58,7 @@ PluginEditor::~PluginEditor()
 
 void PluginEditor::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colour (0xff1e1e1e));
+    g.fillAll (ui::Palette::current().bar);
     if (inner == nullptr)
     {
         g.setColour (juce::Colours::white);

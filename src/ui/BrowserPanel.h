@@ -1,5 +1,6 @@
 #pragma once
 #include "SectionView.h"
+#include "ThemeEditor.h"
 #include "PresetList.h"
 #include "LookAndFeel.h"
 #include "core/BankLibrary.h"
@@ -28,6 +29,7 @@ namespace ui
         std::function<void()> onSettingsChanged;           // e.g. the drawer moved to the other side
         const ShellSettings& settings() const { return shellSettings; }
         void showSettings (bool);
+        void themeChanged();                                // the active theme or one of its colours changed
         bool isBusy() const;                                // a menu, dialog or folder chooser is up
         bool isTyping() const { return search.hasKeyboardFocus (false); }
 
@@ -97,9 +99,10 @@ namespace ui
                    nextButton { "Next preset", IconButton::Icon::Next };
         juce::TextButton importButton { "Import" }, saveButton { "Save to bank" };
         juce::Viewport viewport;
+        juce::Viewport settingsViewport;
         juce::Component settingsPage;
-        SectionView sideChoice, themeChoice;
-        juce::Label themeNote;
+        SectionView sideChoice;
+        ThemeEditor themeEditor;
         juce::TextButton backButton { "Back to presets" };
         juce::Component content;
         SectionView quick, banks, shaperBox, subs;
