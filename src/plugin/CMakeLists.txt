@@ -19,7 +19,12 @@ add_library(shapershell_plugin_logic INTERFACE)
 target_sources(shapershell_plugin_logic INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/PluginProcessor.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/PluginEditor.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/ProxyParameter.cpp)
+    ${CMAKE_CURRENT_SOURCE_DIR}/ProxyParameter.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/SectionView.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/ImportDialog.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/LookAndFeel.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/PresetList.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/BrowserPanel.cpp)
 target_include_directories(shapershell_plugin_logic INTERFACE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(shapershell_plugin_logic INTERFACE shapershell_core shapershell_host juce::juce_audio_utils)
 

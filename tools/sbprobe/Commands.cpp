@@ -2,6 +2,7 @@
 #include "Probe.h"
 #include "host/StateWrap.h"
 #include "plugin/PluginProcessor.h"
+#include "ui/BrowserPanel.h"
 #include "core/ShaperShellState.h"
 #include <CoreFoundation/CoreFoundation.h>
 
@@ -357,7 +358,28 @@ static int makePresets (const juce::StringArray& a)
     return xml != nullptr && preset.getSize() > 0 ? 0 : 1;
 }
 
-juce::StringArray commandNames() { return { "list", "getstate", "roundtrip", "nulltest", "makepresets" }; }
+// sbprobe uisnap <out.png> [width height] [section]: renders ShaperShell's browser off-screen
+// against the real libraries (read-only apart from ShaperShell's own) and saves a PNG.
+static int uiSnap (const juce::StringArray& a)
+{
+    if (a.isEmpty()) return 2;
+    juce::ScopedJuceInitialiser_GUI gui;
+    shapershell::PluginProcessor::Options o;
+    o.loader = [] (shapershell::host::HostedShaperBox& h, juce::String& e) { return h.load (shapershell::host::PluginFormat::VST3, 44100.0, 512, e); };
+    o.formatName = "vst3";
+    shapershell::PluginProcessor proc (o);
+    if (a.size() > 3) proc.setShellSetting ("lastSection", a[3]);
+    shapershell::ui::BrowserPanel panel (proc);
+    panel.setSize (a.size() > 2 ? a[1].getIntValue() : 300, a.size() > 2 ? a[2].getIntValue() : 820);
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (6000);
+    auto img = panel.createComponentSnapshot (panel.getLocalBounds(), true, 2.0f);
+    juce::FileOutputStream out (fileArg (a[0]));
+    out.setPosition (0); out.truncate();
+    juce::PNGImageFormat png;
+    return png.writeImageToStream (img, out) ? 0 : 1;
+}
+
+juce::StringArray commandNames() { return { "list", "getstate", "roundtrip", "nulltest", "makepresets", "uisnap" }; }
 
 int run (const juce::String& command, const juce::StringArray& args)
 {
@@ -366,6 +388,7 @@ int run (const juce::String& command, const juce::StringArray& args)
     if (command == "roundtrip") return roundTrip (args);
     if (command == "nulltest") return nullTest (args);
     if (command == "makepresets") return makePresets (args);
+    if (command == "uisnap") return uiSnap (args);
     std::cerr << "unknown command: " << command << "\n";
     return 2;
 }
