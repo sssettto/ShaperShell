@@ -26,7 +26,7 @@ TEST_CASE("makeFxp rebuilds ShaperBox's own .fxp files byte for byte")
     for (auto* name : { "BIOSPHERE-ASPEN (jasper).fxp", "BIOSPHERE-AUREA (jasper).fxp" })
     {
         INFO (name);
-        auto f = testutil::fixtures().getChildFile ("files").getChildFile (name);
+        auto f = testutil::bankFixtures().getChildFile ("files").getChildFile (name);
         auto blob = extractState (f);
         REQUIRE (blob.has_value());
         REQUIRE (makeFxp (*blob, 198147) == bytes (f));
@@ -38,8 +38,8 @@ TEST_CASE("an exported bank re-imports to the same states, with safe file names"
     testutil::TempDir t;
     auto lib = makeLib (t.dir.getChildFile ("lib"));
     auto id = lib.createBank ("My Bank", {});
-    auto a = *extractState (testutil::fixtures().getChildFile ("files/GOXAN-#DEEPINURMOM.fst"));
-    auto b = *extractState (testutil::fixtures().getChildFile ("files/BIOSPHERE-AUREA (jasper).fxp"));
+    auto a = *extractState (testutil::bankFixtures().getChildFile ("files/GOXAN-#DEEPINURMOM.fst"));
+    auto b = *extractState (testutil::bankFixtures().getChildFile ("files/BIOSPHERE-AUREA (jasper).fxp"));
     REQUIRE (lib.addPreset (id, "A/B", a, {}));
     REQUIRE (lib.addPreset (id, "Aurea", b, {}));
 
@@ -64,7 +64,8 @@ TEST_CASE("exporting a bank twice makes a second folder")
     testutil::TempDir t;
     auto lib = makeLib (t.dir.getChildFile ("lib"));
     auto id = lib.createBank ("X", {});
-    REQUIRE (lib.addPreset (id, "p", *extractState (testutil::fixtures().getChildFile ("files/GOXAN-#DEEPINURMOM.fst")), {}));
+    auto preset = testutil::bankFixtures().getChildFile ("files/GOXAN-#DEEPINURMOM.fst");
+    REQUIRE (lib.addPreset (id, "p", *extractState (preset), {}));
     auto dest = t.dir.getChildFile ("export");
     REQUIRE (exportBank (lib, id, dest, 198147).getFileName() == "X");
     REQUIRE (exportBank (lib, id, dest, 198147).getFileName() == "X 2");

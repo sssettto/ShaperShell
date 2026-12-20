@@ -7,3 +7,7 @@ __pycache__/
 /scripts/reorg/
 /docs/superpowers/plans/2026-12-17-drum-kit-reorg.md
 build*.log
+# Presets from paid banks and lists of the user's library: local only, never published
+/tests/fixtures/private/
+/scripts/shaperbox/catalog.json
+/scripts/shaperbox/biosphere.json

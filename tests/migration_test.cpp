@@ -28,7 +28,7 @@ namespace
 TEST_CASE("ShaperBox's BANKS packs become ShaperShell banks once")
 {
     testutil::TempDir t;
-    auto files = testutil::fixtures().getChildFile ("files");
+    auto files = testutil::bankFixtures().getChildFile ("files");
     SbIndex idx;
     idx.banksPacks["GOXAN"] = { sbPreset (t.dir, "h1", "#DEEPINURMOM [GOXAN]", files.getChildFile ("GOXAN-#DEEPINURMOM.fst")),
                                 sbPreset (t.dir, "h2", "AUREA [goxan]", files.getChildFile ("BIOSPHERE-AUREA (jasper).fxp")) };

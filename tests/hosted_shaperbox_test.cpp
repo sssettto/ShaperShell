@@ -24,7 +24,7 @@ TEST_CASE("HostedShaperBox loads both formats and round-trips a preset", "[shape
         REQUIRE (sb.instance()->getTotalNumInputChannels() == 4);   // main + sidechain, stereo each
         REQUIRE (sb.instance()->getTotalNumOutputChannels() == 2);
 
-        auto blob = fixture ("presets/biosphere-aspen-v75.state");
+        auto blob = fixture ("state.dat");
         REQUIRE (sb.setPresetBlob (blob));
         REQUIRE (unwrapFromShaperBox (sb.getState(), fmt).getSize() > 0);
 

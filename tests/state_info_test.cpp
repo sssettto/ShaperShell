@@ -7,10 +7,10 @@ using namespace shapershell;
 
 TEST_CASE("visibleModules matches ShaperBox's stored module list for one preset per bank")
 {
-    for (auto& [rel, g] : testutil::readGolden (testutil::fixtures().getChildFile ("golden.csv")))
+    for (auto& [rel, g] : testutil::readGolden (testutil::bankFixtures().getChildFile ("golden.csv")))
     {
         INFO (rel.toStdString());
-        auto blob = extractState (testutil::fixtures().getChildFile ("files").getChildFile (rel));
+        auto blob = extractState (testutil::bankFixtures().getChildFile ("files").getChildFile (rel));
         REQUIRE (blob.has_value());
         REQUIRE (visibleModules (*blob) == g.modules);
     }

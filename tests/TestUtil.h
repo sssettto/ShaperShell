@@ -1,4 +1,5 @@
 #pragma once
+#include <catch2/catch_test_macros.hpp>
 #include <juce_core/juce_core.h>
 #include <juce_cryptography/juce_cryptography.h>
 #include <juce_data_structures/juce_data_structures.h>
@@ -6,6 +7,16 @@
 namespace testutil
 {
     inline juce::File fixtures() { return juce::File (SHAPERSHELL_FIXTURES); }
+
+    // Presets from paid banks, kept out of the public repo (tests/fixtures/private is
+    // git-ignored). A test that needs them is skipped where they aren't present.
+    inline juce::File bankFixtures()
+    {
+        auto d = fixtures().getChildFile ("private");
+        if (! d.getChildFile ("golden.csv").existsAsFile())
+            SKIP ("needs the paid bank presets in tests/fixtures/private (not in the public repo)");
+        return d;
+    }
 
     inline juce::String md5 (const juce::MemoryBlock& m)
     {

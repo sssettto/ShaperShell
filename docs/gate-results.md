@@ -65,3 +65,12 @@ ShaperBox vs. a second ShaperBox instance also gives 0 for presets without the N
 
 - User, after the checklist (banks incl. SPACELOVE, search, loading, import while Ableton open, trash, dice, ShaperBox Save, .fxp export, restart persistence): "seems to work!"
 - Open issue raised by the user: the browser makes the window 300 px wider, pushing ShaperBox's editor off-screen. To be addressed next.
+
+## Task 14: browser in Ableton (2026-12-20)
+
+- User opened ShaperShell in Ableton after the update: "seems to work!" Screenshot shows all
+  8 banks wrapped onto rows, BIOSPHERE selected with its 50 presets, ASPEN loaded in ShaperBox,
+  Recently used = 16 (presets were loaded from the browser).
+- Not separately reported yet: import while Ableton is open, Trash, dice, ShaperBox's own Save,
+  .fxp export drag-in, favourites surviving a restart.
+- Issue raised: the browser makes the window wider, pushing ShaperBox's editor off the screen.

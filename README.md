@@ -1,0 +1,57 @@
+# ShaperShell
+
+An AU/VST3 plugin for macOS that hosts your own installed copy of **ShaperBox 3** and puts a
+better preset browser beside it.
+
+ShaperBox's editor and sound are untouched: ShaperShell loads the real plugin and shows its
+editor as-is. Next to it is a browser that:
+
+- scrolls, and wraps bank names onto as many rows as they need
+- imports a bank by choosing or dragging in a folder (`.fst`, `.fxp`, `.vstpreset`, `.aupreset`),
+  without changing the folder
+- searches every preset at once: your banks, ShaperBox's categories, community and your own presets
+- keeps favourites and recently used presets across all banks
+- picks a random preset from the current bank or search
+- exports a bank as a folder of `.fxp` files
+
+ShaperShell needs ShaperBox 3 installed and licensed on the same Mac. It doesn't include or
+change any part of ShaperBox. It reads ShaperBox's preset library but never writes to it.
+
+**Not affiliated with or endorsed by Cableguys.** ShaperBox is a product of Cableguys.
+
+## Building
+
+Requirements: macOS 13 or later on Apple silicon, Xcode, CMake 3.25 or later, ShaperBox 3.
+JUCE and Catch2 are fetched by CMake.
+
+```bash
+cmake -B build -G Xcode
+cmake --build build --target ShaperShell_AU ShaperShell_VST3
+```
+
+The plugins are copied to `~/Library/Audio/Plug-Ins/Components` and `~/Library/Audio/Plug-Ins/VST3`.
+
+## Where things are kept
+
+- Imported banks: `~/Music/ShaperShell/Banks`
+- Favourites and recently used: `~/Music/ShaperShell/favourites.json`, `recent.json`
+
+## Tests
+
+```bash
+cmake --build build --target shapershell_tests
+ctest --test-dir build -C Debug
+```
+
+Tests tagged `[shaperbox]` load the installed ShaperBox. Some tests use presets from paid
+banks, which aren't in this repo; they're skipped unless those files are in
+`tests/fixtures/private`.
+
+## Layout
+
+- `src/core`: preset extraction, bank library, importer, export, ShaperBox library index
+- `src/host`: hosting ShaperBox, editor recolouring
+- `src/plugin`: the plugin processor and editor
+- `src/ui`: the browser
+- `tools/sbprobe`: a command-line probe used for null tests and checks
+- `docs/`: design, plan and gate results

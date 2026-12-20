@@ -111,7 +111,7 @@ TEST_CASE("loading a preset sets ShaperBox and is remembered in the saved state"
     testutil::TempDir t;
     PluginProcessor p (realLoader (t.dir));
     REQUIRE (p.loadError().isEmpty());
-    auto blob = *extractState (testutil::fixtures().getChildFile ("files/BIOSPHERE-ASPEN (jasper).fxp"));
+    auto blob = *extractState (testutil::bankFixtures().getChildFile ("files/BIOSPHERE-ASPEN (jasper).fxp"));
     REQUIRE (p.loadPreset (blob, "bio/ASPEN.sbstate", "ASPEN"));
 
     juce::MemoryBlock saved;

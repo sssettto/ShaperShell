@@ -8,7 +8,7 @@ using namespace shapershell;
 
 namespace
 {
-    juce::File fixtureFile (const char* name) { return testutil::fixtures().getChildFile ("files").getChildFile (name); }
+    juce::File fixtureFile (const char* name) { return testutil::bankFixtures().getChildFile ("files").getChildFile (name); }
 
     // A bank folder the way packs ship: nested folders, Mac junk, extras, and one exact copy.
     juce::File makeSource (const juce::File& dir)

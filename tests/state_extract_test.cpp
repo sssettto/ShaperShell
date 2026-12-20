@@ -7,11 +7,11 @@ using namespace shapershell;
 
 TEST_CASE("extractState matches the reference tool on one preset per bank")
 {
-    auto golden = testutil::readGolden (testutil::fixtures().getChildFile ("golden.csv"));
+    auto golden = testutil::readGolden (testutil::bankFixtures().getChildFile ("golden.csv"));
     REQUIRE (golden.size() == 9);   // .fst/.fxp only; sample.vstpreset/.aupreset are tested separately
     for (auto& [rel, g] : golden)
     {
-        auto f = testutil::fixtures().getChildFile ("files").getChildFile (rel);
+        auto f = testutil::bankFixtures().getChildFile ("files").getChildFile (rel);
         INFO (rel.toStdString());
         REQUIRE (f.existsAsFile());
         auto blob = extractState (f);
@@ -23,7 +23,7 @@ TEST_CASE("extractState matches the reference tool on one preset per bank")
 TEST_CASE("a truncated preset gives no state")
 {
     testutil::TempDir t;
-    auto src = testutil::fixtures().getChildFile ("files/GOXAN-#DEEPINURMOM.fst");
+    auto src = testutil::bankFixtures().getChildFile ("files/GOXAN-#DEEPINURMOM.fst");
     juce::MemoryBlock all;
     REQUIRE (src.loadFileAsData (all));
     auto cut = t.dir.getChildFile ("cut.fst");
