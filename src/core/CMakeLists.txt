@@ -12,7 +12,6 @@ target_sources(shapershell_core INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/ShaperBoxLibrary.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UserLists.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ShellSettings.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/Theme.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/RandomPicker.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/FxpExport.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ShaperShellState.cpp
@@ -20,4 +19,4 @@ target_sources(shapershell_core INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/Catalog.cpp)
 target_include_directories(shapershell_core INTERFACE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(shapershell_core INTERFACE
-    juce::juce_core juce::juce_events juce::juce_graphics juce::juce_data_structures juce::juce_cryptography z sqlite3 "-framework CoreFoundation")
+    juce::juce_core juce::juce_data_structures juce::juce_cryptography z sqlite3 "-framework CoreFoundation")

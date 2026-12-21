@@ -25,7 +25,6 @@ target_sources(shapershell_plugin_logic INTERFACE
     ${CMAKE_SOURCE_DIR}/src/ui/LookAndFeel.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/PresetList.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/BrowserPanel.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/ThemeEditor.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/Drawer.cpp)
 target_include_directories(shapershell_plugin_logic INTERFACE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(shapershell_plugin_logic INTERFACE shapershell_core shapershell_host juce::juce_audio_utils)

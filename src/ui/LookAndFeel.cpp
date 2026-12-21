@@ -8,16 +8,6 @@ Palette& Palette::current()
     return p;
 }
 
-void Palette::applyTheme (const Theme& t)
-{
-    auto mapper = std::make_shared<const ThemeMapper> (t);
-    Palette p;
-    for (auto* c : { &p.background, &p.panel, &p.bar, &p.chip, &p.line, &p.text, &p.textDim, &p.textFaint, &p.accent })
-        *c = mapper->map (*c);
-    p.mapper = std::move (mapper);
-    current() = p;
-}
-
 juce::Colour moduleColour (const juce::String& m)
 {
     static const std::map<juce::String, juce::uint32> colours {
@@ -25,9 +15,7 @@ juce::Colour moduleColour (const juce::String& m)
         { "filter", 0xff47acf5 }, { "liquid", 0xff3ec98a }, { "crush", 0xff7a5cff }, { "volume", 0xffffe12e },
         { "pan", 0xffe85c38 }, { "reverb", 0xff44e274 }, { "width", 0xffe03d7a }, { "compressor", 0xffec7a12 } };
     auto it = colours.find (m);
-    if (it == colours.end()) return Palette::current().textDim;
-    auto& mapper = Palette::current().mapper;
-    return mapper != nullptr ? mapper->map (juce::Colour (it->second)) : juce::Colour (it->second);
+    return it != colours.end() ? juce::Colour (it->second) : Palette::current().textDim;
 }
 
 ShellLookAndFeel::ShellLookAndFeel() { applyPalette(); }

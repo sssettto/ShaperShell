@@ -45,13 +45,17 @@ BrowserPanel::BrowserPanel (PluginProcessor& p) : proc (p)
         updateSettingsPage();
         if (onSettingsChanged) onSettingsChanged();
     };
-    themeEditor.dialogParent = this;
-    for (juce::Component* c : { (juce::Component*) &backButton, (juce::Component*) &sideChoice, (juce::Component*) &themeEditor })
+    themeChoice.setTitle ("Theme");
+    themeChoice.onClick = [this] (int) { updateSettingsPage(); };
+    themeNote.setText ("Light, more themes and a colour editor for every colour come in the theme update.",
+                       juce::dontSendNotification);
+    themeNote.setFont (juce::FontOptions (12.0f));
+    themeNote.setColour (juce::Label::textColourId, Palette::current().textDim);
+    themeNote.setJustificationType (juce::Justification::topLeft);
+    for (juce::Component* c : { (juce::Component*) &sideChoice, (juce::Component*) &themeChoice,
+                                (juce::Component*) &themeNote, (juce::Component*) &backButton })
         settingsPage.addAndMakeVisible (c);
-    settingsViewport.setViewedComponent (&settingsPage, false);
-    settingsViewport.setScrollBarsShown (true, false);
-    settingsViewport.setScrollBarThickness (kScrollBar);
-    addChildComponent (settingsViewport);
+    addChildComponent (settingsPage);
     addAndMakeVisible (gearButton);
     updateSettingsPage();
     for (juce::Component* c : { (juce::Component*) &refreshButton, (juce::Component*) &importButton,
@@ -653,7 +657,7 @@ void BrowserPanel::showSettings (bool show)
 {
     settingsShown = show;
     viewport.setVisible (! show);
-    settingsViewport.setVisible (show);
+    settingsPage.setVisible (show);
     gearButton.setToggleState (show, juce::dontSendNotification);
     updateSettingsPage();
     resized();
@@ -664,30 +668,19 @@ void BrowserPanel::updateSettingsPage()
     const bool left = shellSettings.drawerSide() == DrawerSide::Left;
     sideChoice.setChips ({ "Left", "Right" });
     sideChoice.setSelected (left ? 0 : 1);
+    themeChoice.setChips ({ "Original" });
+    themeChoice.setSelected (0);
     collapseButton.setIcon (left ? IconButton::Icon::Collapse : IconButton::Icon::Expand);
-    const int w = juce::jmax (100, settingsViewport.getWidth() - kScrollBar);
-    int y = 8;
+    const int w = juce::jmax (100, settingsPage.getWidth());
+    int y = 6;
+    for (auto* s : { &sideChoice, &themeChoice })
+    {
+        s->setBounds (0, y, w, s->heightForWidth (w));
+        y += s->getHeight();
+    }
+    themeNote.setBounds (8, y, w - 16, 40);
+    y += 52;
     backButton.setBounds (10, y, 130, 26);
-    y += 34;
-    sideChoice.setBounds (0, y, w, sideChoice.heightForWidth (w));
-    y += sideChoice.getHeight();
-    themeEditor.setBounds (0, y, w, themeEditor.heightForWidth (w));
-    y += themeEditor.getHeight();
-    settingsPage.setSize (w, y);
-}
-
-void BrowserPanel::themeChanged()
-{
-    auto& p = Palette::current();
-    lookAndFeel.applyPalette();
-    search.setTextToShowWhenEmpty ("Search all presets", p.textDim);
-    importButton.setColour (juce::TextButton::buttonColourId, p.accent);
-    importButton.setColour (juce::TextButton::textColourOffId, p.bar);
-    updateFooter();
-    themeEditor.refresh();
-    updateSettingsPage();
-    sendLookAndFeelChange();
-    repaint();
 }
 
 bool BrowserPanel::isBusy() const
@@ -730,7 +723,7 @@ void BrowserPanel::resized()
     currentLabel.setBounds (footer);
 
     viewport.setBounds (r);
-    settingsViewport.setBounds (r);
+    settingsPage.setBounds (r);
     updateSettingsPage();
     layoutContent();
 }
