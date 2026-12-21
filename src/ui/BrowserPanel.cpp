@@ -45,15 +45,7 @@ BrowserPanel::BrowserPanel (PluginProcessor& p) : proc (p)
         updateSettingsPage();
         if (onSettingsChanged) onSettingsChanged();
     };
-    themeChoice.setTitle ("Theme");
-    themeChoice.onClick = [this] (int) { updateSettingsPage(); };
-    themeNote.setText ("Light, more themes and a colour editor for every colour come in the theme update.",
-                       juce::dontSendNotification);
-    themeNote.setFont (juce::FontOptions (12.0f));
-    themeNote.setColour (juce::Label::textColourId, Palette::current().textDim);
-    themeNote.setJustificationType (juce::Justification::topLeft);
-    for (juce::Component* c : { (juce::Component*) &sideChoice, (juce::Component*) &themeChoice,
-                                (juce::Component*) &themeNote, (juce::Component*) &backButton })
+    for (juce::Component* c : { (juce::Component*) &sideChoice, (juce::Component*) &backButton })
         settingsPage.addAndMakeVisible (c);
     addChildComponent (settingsPage);
     addAndMakeVisible (gearButton);
@@ -668,18 +660,11 @@ void BrowserPanel::updateSettingsPage()
     const bool left = shellSettings.drawerSide() == DrawerSide::Left;
     sideChoice.setChips ({ "Left", "Right" });
     sideChoice.setSelected (left ? 0 : 1);
-    themeChoice.setChips ({ "Original" });
-    themeChoice.setSelected (0);
     collapseButton.setIcon (left ? IconButton::Icon::Collapse : IconButton::Icon::Expand);
     const int w = juce::jmax (100, settingsPage.getWidth());
     int y = 6;
-    for (auto* s : { &sideChoice, &themeChoice })
-    {
-        s->setBounds (0, y, w, s->heightForWidth (w));
-        y += s->getHeight();
-    }
-    themeNote.setBounds (8, y, w - 16, 40);
-    y += 52;
+    sideChoice.setBounds (0, y, w, sideChoice.heightForWidth (w));
+    y += sideChoice.getHeight() + 12;
     backButton.setBounds (10, y, 130, 26);
 }
 

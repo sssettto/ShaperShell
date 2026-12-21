@@ -50,7 +50,7 @@ banks, which aren't in this repo; they're skipped unless those files are in
 ## Layout
 
 - `src/core`: preset extraction, bank library, importer, export, ShaperBox library index
-- `src/host`: hosting ShaperBox, editor recolouring
+- `src/host`: hosting ShaperBox, the drawer's native view
 - `src/plugin`: the plugin processor and editor
 - `src/ui`: the browser
 - `tools/sbprobe`: a command-line probe used for null tests and checks

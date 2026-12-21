@@ -98,8 +98,7 @@ namespace ui
         juce::TextButton importButton { "Import" }, saveButton { "Save to bank" };
         juce::Viewport viewport;
         juce::Component settingsPage;
-        SectionView sideChoice, themeChoice;
-        juce::Label themeNote;
+        SectionView sideChoice;
         juce::TextButton backButton { "Back to presets" };
         juce::Component content;
         SectionView quick, banks, shaperBox, subs;

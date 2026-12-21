@@ -15,13 +15,10 @@ namespace shapershell
 
         DrawerSide drawerSide() const { return side; }
         void setDrawerSide (DrawerSide);
-        juce::String theme() const { return themeName; }
-        void setTheme (const juce::String&);
 
     private:
         void save() const;
         juce::File file;
         DrawerSide side = DrawerSide::Left;
-        juce::String themeName { "Original" };
     };
 }

@@ -4,12 +4,11 @@
 
 using namespace shapershell;
 
-TEST_CASE("settings start with the drawer on the left and the Original theme")
+TEST_CASE("settings start with the drawer on the left")
 {
     testutil::TempDir dir;
     ShellSettings s (dir.dir.getChildFile ("settings.json"));
     REQUIRE (s.drawerSide() == DrawerSide::Left);
-    REQUIRE (s.theme() == "Original");
 }
 
 TEST_CASE("settings are saved and read back")
@@ -19,11 +18,9 @@ TEST_CASE("settings are saved and read back")
     {
         ShellSettings s (f);
         s.setDrawerSide (DrawerSide::Right);
-        s.setTheme ("Light");
     }
     ShellSettings again (f);
     REQUIRE (again.drawerSide() == DrawerSide::Right);
-    REQUIRE (again.theme() == "Light");
 }
 
 TEST_CASE("a damaged settings file gives the defaults")

@@ -4,7 +4,6 @@
 namespace shapershell::ui
 {
     // The browser's colours, matching ShaperBox's own (docs/shaperbox-palette.json).
-    // Themes (Task 15) replace these.
     struct Palette
     {
         juce::Colour background { 0xff0f0f12 }, panel { 0xff18181c }, bar { 0xff1e1e22 },

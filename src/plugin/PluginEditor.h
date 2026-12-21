@@ -1,6 +1,5 @@
 #pragma once
 #include "PluginProcessor.h"
-#include "host/EditorRecolour.h"
 #include "ui/Drawer.h"
 
 namespace shapershell
@@ -23,7 +22,6 @@ private:
     void updateSize();
     PluginProcessor& proc;
     std::unique_ptr<juce::AudioProcessorEditor> inner;
-    host::EditorRecolour recolour;
     std::unique_ptr<ui::Drawer> drawer;
 };
 }

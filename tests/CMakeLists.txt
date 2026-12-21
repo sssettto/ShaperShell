@@ -6,7 +6,6 @@ target_sources(shapershell_tests PRIVATE
     juce_shutdown.cpp
     state_wrap_test.cpp
     hosted_shaperbox_test.cpp
-    colour_cube_test.cpp
     state_extract_test.cpp
     state_info_test.cpp
     naming_test.cpp

@@ -24,7 +24,7 @@ It is for this one user on this one Mac. It is not for sale or distribution.
    - searches by name across everything;
    - loads a preset into ShaperBox with one click, with previous/next stepping.
 4. Bank import: drag a folder of ShaperBox presets (`.fst` FL Studio presets and/or `.fxp` VST presets, possibly in subfolders) onto the browser. It becomes a bank named after the folder, ready immediately, without quitting Ableton.
-5. Theming: the user can change the colour palette of ShaperBox's editor (and ShaperShell's browser) from the shell.
+5. ~~Theming~~ — dropped at the user's request (2026-12-20): built and tried in Ableton, but recoloured ShaperBox didn't look good enough. The code was removed.
 6. Favourites and recently used presets, across all banks and ShaperBox's own presets.
 7. A random-preset button that picks from the current bank, section or search results.
 8. Export a bank as a folder of `.fxp` files, to share or back up.
