@@ -50,7 +50,7 @@ ImportReport importFolder (const juce::File& folder, const juce::String& bankNam
     report.bankId = library.createBank (bankName, folder.getFullPathName());
     if (report.bankId.isEmpty()) return report;
     for (auto& p : found)
-        if (library.addPreset (report.bankId, p.name, p.blob, visibleModules (p.blob)))
+        if (library.addPreset (report.bankId, p.name, p.blob, visibleModules (p.blob)).isNotEmpty())
             ++report.imported;
         else
             report.notImported.add (p.relPath);

@@ -1,6 +1,8 @@
 #pragma once
 #include <juce_core/juce_core.h>
 #include <functional>
+#include <map>
+#include <optional>
 
 namespace shapershell
 {
@@ -10,7 +12,7 @@ namespace shapershell
         juce::String name;          // display name
         juce::File file;            // the .sbstate file holding the raw state blob
         juce::StringArray modules;  // visible modules, ShaperBox's library order
-        juce::String key;           // md5 of the state blob (favourites, recents)
+        juce::String key, id, legacyKey, legacyId;
     };
 
     struct BankInfo
@@ -18,6 +20,7 @@ namespace shapershell
         juce::String id, displayName, sourceFolder;
         juce::Time imported;
         int count = 0;
+        bool madeHere = false;
     };
 
     // ShaperShell's own library of banks: <root>/<bank id>/<preset>.sbstate + bank.json,
@@ -32,9 +35,16 @@ namespace shapershell
 
         juce::Array<BankInfo> banks() const;
         juce::Array<PresetRef> presets (const juce::String& bankId) const;
-        juce::String createBank (const juce::String& displayName, const juce::String& sourceFolder);
-        bool addPreset (const juce::String& bankId, const juce::String& displayName,
-                        const juce::MemoryBlock& blob, const juce::StringArray& modules);
+        juce::String createBank (const juce::String& displayName, const juce::String& sourceFolder, bool madeHere = false);
+        juce::String addPreset (const juce::String& bankId, const juce::String& displayName,
+                        const juce::MemoryBlock& blob, const juce::StringArray& modules, int index = -1);
+        bool replacePreset (const juce::String& bank, const juce::String& id, const juce::MemoryBlock&, const juce::StringArray&);
+        bool renamePreset (const juce::String& bank, const juce::String& id, const juce::String& name);
+        bool movePreset (const juce::String& from, const juce::String& id, const juce::String& to);
+        bool reorderPreset (const juce::String& bank, const juce::String& id, int index);
+        bool trashPreset (const juce::String& bank, const juce::String& id);
+        std::optional<PresetRef> findPreset (const juce::String& id) const;
+        std::map<juce::String, juce::String> ensureIds();
         bool renameBank (const juce::String& bankId, const juce::String& newName);
         bool moveBank (const juce::String& bankId, int newIndex);
         bool trashBank (const juce::String& bankId);

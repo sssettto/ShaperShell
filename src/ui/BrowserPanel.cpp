@@ -1,6 +1,7 @@
 #include "BrowserPanel.h"
 #include "ImportDialog.h"
 #include "plugin/PluginProcessor.h"
+#include "plugin/DefaultState.h"
 #include "core/Migration.h"
 #include "core/Importer.h"
 #include "core/FxpExport.h"
@@ -12,13 +13,15 @@ namespace shapershell::ui
 {
 namespace
 {
-    constexpr int kHeaderHeight = 44, kFooterHeight = 40, kListTitleHeight = 32, kScrollBar = 8;
+    constexpr int kHeaderHeight = 44, kFooterHeight = 64, kListTitleHeight = 32, kScrollBar = 8;
     constexpr juce::uint32 kFallbackFxVersion = 0x030603;   // ShaperBox 3.6.3
 
     juce::String withCount (const juce::String& label, size_t n) { return label + "  " + juce::String ((int) n); }
 }
 
-BrowserPanel::BrowserPanel (PluginProcessor& p) : proc (p)
+BrowserPanel::BrowserPanel (PluginProcessor& p, juce::File dataRoot, bool scanShaperBox)
+    : proc (p), lib (dataRoot.getChildFile ("Banks")), lists (dataRoot),
+      shellSettings (dataRoot.getChildFile ("settings.json"))
 {
     setLookAndFeel (&lookAndFeel);
     setWantsKeyboardFocus (true);
@@ -49,6 +52,13 @@ BrowserPanel::BrowserPanel (PluginProcessor& p) : proc (p)
         settingsPage.addAndMakeVisible (c);
     addChildComponent (settingsPage);
     addAndMakeVisible (gearButton);
+    for (auto* button : { &saveAsButton, &revertButton }) addAndMakeVisible (*button);
+    addChildComponent (undoButton);
+    addChildComponent (undoLabel);
+    content.addChildComponent (newPresetButton);
+    content.addChildComponent (bankActions);
+    undoLabel.setFont (juce::FontOptions (12.0f));
+    bankActions.setTooltip ("Bank actions");
     updateSettingsPage();
     for (juce::Component* c : { (juce::Component*) &refreshButton, (juce::Component*) &importButton,
                                 (juce::Component*) &collapseButton, (juce::Component*) &viewport,
@@ -60,6 +70,10 @@ BrowserPanel::BrowserPanel (PluginProcessor& p) : proc (p)
     viewport.setScrollBarsShown (true, false);
     viewport.setScrollBarThickness (kScrollBar);
 
+    refreshButton.setTooltip ("Re-read banks and ShaperBox's presets");
+    importButton.setTooltip ("Import a folder of presets as a bank");
+    collapseButton.setTooltip ("Close the drawer");
+    banks.setEmptyNote ("Your banks show up here. Drag a folder of presets onto this drawer, or click Import.");
     quick.setTitle ("Quick");
     banks.setTitle ("Banks");
     shaperBox.setTitle ("ShaperBox");
@@ -71,7 +85,10 @@ BrowserPanel::BrowserPanel (PluginProcessor& p) : proc (p)
     quick.onClick = [this] (int i) { select (i == 0 ? Source::Favourites : i == 1 ? Source::Recent : Source::All); };
     banks.onClick = [this] (int i)
     {
-        if (catalog != nullptr && i >= (int) catalog->banks.size()) chooseImportFolder();
+        if (catalog == nullptr) return;
+        const auto count = (int) catalog->banks.size();
+        if (i == count) chooseImportFolder();
+        else if (i == count + 1) createBank();
         else select (Source::Bank, i);
     };
     banks.onMenu = [this] (int i) { if (catalog != nullptr && i < (int) catalog->banks.size()) bankMenu (i); };
@@ -91,23 +108,51 @@ BrowserPanel::BrowserPanel (PluginProcessor& p) : proc (p)
     randomButton.onClick = [this] { pickRandom(); };
     list.setWantsKeyboardFocus (true);
     list.onLoad = [this] (int row) { load (row); };
+    list.onMenu = [this] (int row) { presetMenu (row); };
+    banks.onPresetDrop = [this] (juce::String id, int bank)
+    {
+        if (catalog == nullptr || bank < 0 || bank >= (int) catalog->banks.size()) return;
+        const int index = catalog->indexOfId (id);
+        if (index >= 0) copyPreset (catalog->entries[(size_t) index], catalog->banks[(size_t) bank].bankId);
+    };
+    list.onDrop = [this] (juce::String id, int gap)
+    {
+        const auto* bank = viewedBank();
+        if (bank == nullptr) return;
+        const int index = catalog->indexOfId (id);
+        if (index < 0) return;
+        const auto& entry = catalog->entries[(size_t) index];
+        if (entry.bankId != bank->bankId) { copyPreset (entry, bank->bankId, gap); return; }
+        const int row = list.rowOfId (id);
+        if (row < 0) return;
+        const int target = gap > row ? gap - 1 : gap;
+        if (row != target)
+            changeLibrary ([entry, target] (BankLibrary& library)
+            { return library.reorderPreset (entry.bankId, entry.presetId, target); }, "Couldn't reorder the preset.");
+    };
     list.onToggleFavourite = [this] (int row) { toggleFavourite (row); };
     list.isFavourite = [this] (const juce::String& key) { return lists.isFavourite (key); };
     list.currentId = [this] { return proc.currentPresetId(); };
 
     prevButton.onClick = [this] { step (-1); };
     nextButton.onClick = [this] { step (1); };
-    saveButton.onClick = [this] { saveCurrentToBank(); };
+    saveButton.onClick = [this] { saveCurrent(); };
+    saveAsButton.onClick = [this] { saveCurrentToBank(); };
+    revertButton.onClick = [this] { revertCurrent(); };
+    undoButton.onClick = [this] { undoLoad(); };
+    newPresetButton.onClick = [this] { prepareNewPreset(); };
+    bankActions.onClick = [this] { if (viewedBank()) bankMenu (sourceIndex); };
     currentLabel.setFont (juce::FontOptions (12.5f));
     currentLabel.setMinimumHorizontalScale (1.0f);
 
     updateFooter();
-    refresh (true);
+    refresh (scanShaperBox);
 }
 
 BrowserPanel::~BrowserPanel()
 {
-    pool.removeAllJobs (true, 15000);
+    stopTimer();
+    pool.removeAllJobs (true, -1);
     chooser.reset();
     setLookAndFeel (nullptr);
 }
@@ -119,6 +164,7 @@ void BrowserPanel::runInBackground (std::function<void (BankLibrary&)> work, juc
     pool.addJob ([this, safe, work, selectBankId]
     {
         if (work) work (lib);   // the panel waits for jobs before it is destroyed
+        lib.ensureIds();
         auto c = std::make_shared<const Catalog> (buildCatalog (lib, sbIndex));
         juce::MessageManager::callAsync ([safe, c, selectBankId] { if (safe) safe->catalogReady (c, selectBankId); });
     });
@@ -146,6 +192,8 @@ void BrowserPanel::catalogReady (std::shared_ptr<const Catalog> c, juce::String 
                               ? catalog->banks[(size_t) sourceIndex].bankId : juce::String();
     catalog = std::move (c);
     loading = false;
+    lists.rekey (catalog->aliases);
+    restoreBaseline();
 
     auto bankIndex = [this] (const juce::String& id)
     {
@@ -321,6 +369,9 @@ void BrowserPanel::updateSections()
     juce::StringArray b;
     for (auto& g : catalog->banks) b.add (withCount (g.label, g.entries.size()));
     b.add ("+ Import a bank");
+    b.add ("+ New bank");
+    banks.dropChipCount = (int) catalog->banks.size();
+    banks.setShowEmptyNote (catalog->banks.empty());
     banks.setChips (b);
     banks.setSelected (! searching && source == Source::Bank ? sourceIndex : -1);
 
@@ -359,7 +410,13 @@ void BrowserPanel::layoutContent()
         s->setBounds (0, y, w, h);
         y += h;
     }
-    listTitle.setBounds (6, y, w - 46, kListTitleHeight);
+    const bool bankView = viewedBank() != nullptr;
+    listTitle.setBounds (6, y, w - (bankView ? 158 : 46), kListTitleHeight);
+    list.canDrop = bankView;
+    newPresetButton.setVisible (bankView);
+    bankActions.setVisible (bankView);
+    newPresetButton.setBounds (w - 151, y + 4, 88, 24);
+    bankActions.setBounds (w - 60, y + 4, 22, 24);
     randomButton.setBounds (w - 36, y + 4, 26, 24);
     y += kListTitleHeight;
     list.setBounds (0, y, w, list.preferredHeight());
@@ -377,7 +434,7 @@ void BrowserPanel::scrollToRow (int row)
 }
 
 //==============================================================================
-void BrowserPanel::load (int row)
+void BrowserPanel::load (int row, bool focusList)
 {
     auto* e = list.entry (row);
     if (e == nullptr) return;
@@ -387,7 +444,7 @@ void BrowserPanel::load (int row)
         showMessage (*this, "Couldn't load " + e->name, "Its preset file is missing:\n" + e->file.getFullPathName());
         return;
     }
-    if (! proc.loadPreset (blob, e->id, e->name))
+    if (! loadSound (blob, e->id, e->name))
     {
         showMessage (*this, "Couldn't load " + e->name, "ShaperBox didn't accept this preset.");
         return;
@@ -398,7 +455,7 @@ void BrowserPanel::load (int row)
     list.repaint();
     scrollToRow (row);
     updateFooter();
-    list.grabKeyboardFocus();
+    if (focusList) list.grabKeyboardFocus();
 }
 
 void BrowserPanel::step (int delta)
@@ -406,7 +463,8 @@ void BrowserPanel::step (int delta)
     const int n = list.numRows();
     if (n == 0) return;
     const int row = list.rowOfId (proc.currentPresetId());
-    load (row < 0 ? (delta > 0 ? 0 : n - 1) : juce::jlimit (0, n - 1, row + delta));
+    const int next = row < 0 ? (delta > 0 ? 0 : n - 1) : juce::jlimit (0, n - 1, row + delta);
+    if (next != row) load (next, false);
 }
 
 void BrowserPanel::pickRandom()
@@ -434,20 +492,56 @@ bool BrowserPanel::keyPressed (const juce::KeyPress& k)
 
 void BrowserPanel::presetChanged()
 {
+    restoreBaseline();
+    edited = proc.isEdited();
     updateFooter();
     list.repaint();
     scrollToRow (list.rowOfId (proc.currentPresetId()));
 }
 
-void BrowserPanel::updateFooter()
+void BrowserPanel::setDrawerOpen (bool open)
+{
+    drawerOpen = open;
+    if (open)
+    {
+        if (undo && undo->expires == 0)
+            undo->expires = juce::Time::getMillisecondCounterHiRes() + 6000;
+        timerCallback();
+        updateFooter();
+        revealCurrent();
+        startTimerHz (4);
+    }
+    else stopTimer();
+}
+
+void BrowserPanel::revealCurrent()
+{
+    list.repaint();
+    scrollToRow (list.rowOfId (proc.currentPresetId()));
+}
+
+juce::String BrowserPanel::currentDescription() const
 {
     const auto id = proc.currentPresetId();
     juce::String text = proc.currentPresetName();
-    if (catalog != nullptr)
-        for (auto& e : catalog->entries)
-            if (e.id == id) { text << "  ·  " << e.origin; break; }
-    currentLabel.setText (text.isEmpty() ? "No preset loaded" : text, juce::dontSendNotification);
-    currentLabel.setColour (juce::Label::textColourId, text.isEmpty() ? Palette::current().textFaint : Palette::current().text);
+    if (auto* entry = currentEntry()) text = entry->name + "  ·  " + entry->origin;
+    else if (id.startsWith ("new:")) text = "New preset";
+    return text.isEmpty() ? juce::String ("No preset loaded") : text;
+}
+
+void BrowserPanel::updateFooter()
+{
+    const auto text = currentDescription();
+    currentLabel.setText (text + (edited ? juce::String::fromUTF8 ("  • edited") : juce::String()), juce::dontSendNotification);
+    currentLabel.setColour (juce::Label::textColourId, edited ? Palette::current().accent : Palette::current().text);
+    const bool hasUndo = undo && undo->expires > juce::Time::getMillisecondCounterHiRes();
+    for (auto* button : { &saveButton, &saveAsButton, &revertButton }) button->setVisible (! hasUndo);
+    undoLabel.setVisible (hasUndo);
+    undoButton.setVisible (hasUndo);
+    if (hasUndo) undoLabel.setText ("Unsaved changes to " + undo->name, juce::dontSendNotification);
+    saveButton.setEnabled (edited && ! saving);
+    saveAsButton.setEnabled (proc.shaperBox().isLoaded() && ! saving);
+    revertButton.setEnabled (edited && currentEntry() != nullptr && ! saving);
 }
 
 //==============================================================================
@@ -479,7 +573,8 @@ void BrowserPanel::startImport (const juce::File& folder)
         pool.addJob ([this, safe, folder, name]
         {
             auto report = importFolder (folder, name, lib);
-            auto c = std::make_shared<const Catalog> (buildCatalog (lib, sbIndex));
+            lib.ensureIds();
+        auto c = std::make_shared<const Catalog> (buildCatalog (lib, sbIndex));
             juce::MessageManager::callAsync ([safe, c, report, name]
             {
                 if (safe == nullptr) return;
@@ -519,7 +614,8 @@ void BrowserPanel::filesDropped (const juce::StringArray& files, int, int)
                 lines.add (importSummary (name, r));
                 lastId = r.bankId;
             }
-            auto c = std::make_shared<const Catalog> (buildCatalog (lib, sbIndex));
+            lib.ensureIds();
+        auto c = std::make_shared<const Catalog> (buildCatalog (lib, sbIndex));
             juce::MessageManager::callAsync ([safe, c, lines, lastId]
             {
                 if (safe == nullptr) return;
@@ -535,15 +631,15 @@ void BrowserPanel::bankMenu (int i)
     auto bank = catalog->banks[(size_t) i];
     const int n = (int) catalog->banks.size();
     juce::PopupMenu m;
-    m.addItem (1, "Rename…");
+    m.addItem (1, juce::String::fromUTF8 ("Rename…"));
     m.addItem (2, "Move up", i > 0);
     m.addItem (3, "Move down", i < n - 1);
     m.addSeparator();
     m.addItem (4, "Export as .fxp…");
     m.addSeparator();
-    m.addItem (5, "Move to Trash…");
+    m.addItem (5, juce::String::fromUTF8 ("Move to Trash…"));
     juce::Component::SafePointer<BrowserPanel> safe (this);
-    m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [safe, bank, i] (int r)
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (bankActions.isShowing() ? (juce::Component*) &bankActions : &banks), [safe, bank, i] (int r)
     {
         if (safe == nullptr || r == 0) return;
         auto& self = *safe;
@@ -597,50 +693,357 @@ void BrowserPanel::bankMenu (int i)
     });
 }
 
+const CatalogEntry* BrowserPanel::currentEntry() const
+{
+    if (catalog == nullptr) return nullptr;
+    const int index = catalog->indexOfId (proc.currentPresetId());
+    return index >= 0 ? &catalog->entries[(size_t) index] : nullptr;
+}
+
+const CatalogGroup* BrowserPanel::viewedBank() const
+{
+    if (catalog == nullptr || source != Source::Bank || search.getText().trim().isNotEmpty()
+        || sourceIndex < 0 || sourceIndex >= (int) catalog->banks.size()) return nullptr;
+    return &catalog->banks[(size_t) sourceIndex];
+}
+
+void BrowserPanel::restoreBaseline()
+{
+    if (! proc.awaitingBaseline()) return;
+    if (auto* entry = currentEntry())
+    {
+        juce::MemoryBlock state;
+        if (entry->file.loadFileAsData (state)) proc.restoreBaseline (state);
+    }
+}
+
+void BrowserPanel::timerCallback()
+{
+    const bool wasEdited = edited;
+    const bool expired = undo && undo->expires > 0 && undo->expires <= juce::Time::getMillisecondCounterHiRes();
+    if (expired) undo.reset();
+    edited = proc.isEdited();
+    if (edited != wasEdited || expired) updateFooter();
+}
+
+bool BrowserPanel::loadSound (const juce::MemoryBlock& state, const juce::String& id, const juce::String& name)
+{
+    std::optional<UnsavedSound> before;
+    if (proc.isEdited())
+        before = UnsavedSound { proc.currentState(), proc.presetBaseline(), proc.currentPresetId(),
+                                proc.currentPresetName(), drawerOpen ? juce::Time::getMillisecondCounterHiRes() + 6000 : 0 };
+    const bool loaded = id.startsWith ("new:") ? proc.startNewPreset (id.substring (4), state)
+                                               : proc.loadPreset (state, id, name);
+    if (! loaded) return false;
+    if (before && ! before->state.isEmpty()) undo = std::move (before);
+    edited = proc.isEdited();
+    updateFooter();
+    return true;
+}
+
+void BrowserPanel::undoLoad()
+{
+    if (! undo || undo->expires <= juce::Time::getMillisecondCounterHiRes()) return;
+    auto before = std::move (*undo);
+    undo.reset();
+    if (! proc.loadPreset (before.state, before.id, before.name, &before.baseline))
+        showMessage (*this, "Couldn't restore preset", "ShaperBox couldn't load the previous sound.");
+    presetChanged();
+}
+
+void BrowserPanel::revertCurrent()
+{
+    const auto* entry = currentEntry();
+    if (entry == nullptr) return;
+    juce::MemoryBlock state;
+    if (! entry->file.loadFileAsData (state) || ! loadSound (state, entry->id, entry->name))
+        showMessage (*this, "Couldn't revert preset", "The saved sound couldn't be loaded.");
+}
+
+void BrowserPanel::chooseBank (juce::Component& anchor, bool includeNew, const juce::String& excluded,
+                               std::function<void (juce::String)> chosen)
+{
+    juce::PopupMenu menu;
+    const auto* viewed = viewedBank();
+    const auto preferred = viewed != nullptr ? viewed->bankId : juce::String();
+    juce::StringArray ids;
+    auto add = [&] (const CatalogGroup& bank)
+    {
+        if (bank.bankId == excluded) return;
+        ids.add (bank.bankId);
+        menu.addItem (ids.size(), bank.label, true, bank.bankId == preferred);
+    };
+    if (viewed != nullptr) add (*viewed);
+    if (catalog != nullptr)
+        for (const auto& bank : catalog->banks)
+            if (bank.bankId != preferred) add (bank);
+    if (includeNew) menu.addItem (ids.size() + 1, juce::String::fromUTF8 ("New bank…"));
+    if (ids.isEmpty() && ! includeNew) return;
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&anchor),
+                        [ids, includeNew, chosen = std::move (chosen)] (int result)
+    {
+        if (result > 0 && result <= ids.size()) chosen (ids[result - 1]);
+        else if (includeNew && result == ids.size() + 1) chosen ({});
+    });
+}
+
 void BrowserPanel::saveCurrentToBank()
 {
-    auto& sb = proc.shaperBox();
-    if (! sb.isLoaded()) return;
-    auto blob = host::unwrapFromShaperBox (sb.getState(), sb.format());
-    if (blob.getSize() < 7 || std::memcmp (blob.getData(), "#zip#", 5) != 0)
+    juce::Component::SafePointer<BrowserPanel> safe (this);
+    chooseBank (saveAsButton, true, {}, [safe] (juce::String bank) { if (safe) safe->saveCopyTo (bank); });
+}
+
+void BrowserPanel::saveCopyTo (const juce::String& bank)
+{
+    const auto state = proc.currentState();
+    if (state.isEmpty())
     {
-        showMessage (*this, "Couldn't save", "ShaperBox's current settings couldn't be read.");
+        showMessage (*this, "Couldn't save preset", "ShaperBox's current settings couldn't be read.");
         return;
     }
-    juce::PopupMenu m;
-    m.addSectionHeader ("Save the current sound to");
-    if (catalog != nullptr)
-        for (size_t i = 0; i < catalog->banks.size(); ++i) m.addItem ((int) i + 1, catalog->banks[i].label);
-    m.addSeparator();
-    m.addItem (100000, "New bank…");
+    const auto revision = proc.presetRevision();
+    const auto initial = proc.currentPresetName().isNotEmpty() ? proc.currentPresetName() : juce::String ("New preset");
     juce::Component::SafePointer<BrowserPanel> safe (this);
-    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&saveButton), [safe, blob] (int r)
+    auto askPreset = [safe, revision, state, initial, bank] (juce::String newBank)
     {
-        if (safe == nullptr || r == 0) return;
-        auto initial = safe->proc.currentPresetName().isNotEmpty() ? safe->proc.currentPresetName() : juce::String ("New preset");
-        auto save = [safe, blob, initial] (std::function<juce::String (BankLibrary&)> bankFor)
+        if (! safe) return;
+        askText (*safe, "Save preset", "Preset name", initial, "Save",
+                 [safe, revision, state, bank, newBank] (juce::String name)
         {
-            askText (*safe, "Save preset", "Preset name:", initial, "Save", [safe, blob, bankFor] (juce::String name)
+            if (! safe || safe->saving) return;
+            safe->saving = true;
+            safe->updateFooter();
+            safe->pool.addJob ([self = safe.getComponent(), safe, revision, state, bank, newBank, name]
             {
-                if (safe == nullptr) return;
-                juce::Component::SafePointer<BrowserPanel> s2 (safe.getComponent());
-                safe->pool.addJob ([s2, blob, bankFor, name, self = safe.getComponent()]
+                auto dest = bank.isEmpty() ? self->lib.createBank (newBank, {}, true) : bank;
+                auto id = self->lib.addPreset (dest, name, state, visibleModules (state));
+                auto updated = std::make_shared<const Catalog> (buildCatalog (self->lib, self->sbIndex));
+                juce::MessageManager::callAsync ([safe, revision, state, dest, id, updated]
                 {
-                    auto id = bankFor (self->lib);
-                    self->lib.addPreset (id, name, blob, visibleModules (blob));
-                    auto c = std::make_shared<const Catalog> (buildCatalog (self->lib, self->sbIndex));
-                    juce::MessageManager::callAsync ([s2, c, id] { if (s2) s2->catalogReady (c, id); });
+                    if (! safe) return;
+                    safe->saving = false;
+                    if (id.isEmpty())
+                        showMessage (*safe, "Couldn't save preset", "The bank could not be written.");
+                    else if (safe->proc.presetRevision() == revision)
+                    {
+                        const auto index = updated->indexOfId ("bank:" + id);
+                        if (index >= 0)
+                        {
+                            const auto& entry = updated->entries[(size_t) index];
+                            safe->proc.adoptSavedPreset (entry.id, entry.name, state);
+                            safe->lists.noteLoaded (entry.key);
+                        }
+                    }
+                    safe->catalogReady (updated, id.isNotEmpty() ? dest : juce::String());
                 });
             });
-        };
-        if (r == 100000)
-            askText (*safe, "New bank", "Name for the new bank:", "My bank", "Next", [save] (juce::String bankName)
-            { save ([bankName] (BankLibrary& l) { return l.createBank (bankName, {}); }); });
-        else
+        });
+    };
+    if (bank.isNotEmpty()) askPreset ({});
+    else askText (*this, "New bank", "Name for the new bank", "My bank", "Next", std::move (askPreset));
+}
+
+void BrowserPanel::saveCurrent()
+{
+    if (saving || ! proc.isEdited()) return;
+    auto id = proc.currentPresetId();
+    if (id.startsWith ("new:"))
+    {
+        const auto bank = id.substring (4);
+        if (catalog != nullptr && std::any_of (catalog->banks.begin(), catalog->banks.end(),
+                                             [&] (const auto& g) { return g.bankId == bank; }))
+            saveCopyTo (bank);
+        else saveCurrentToBank();
+        return;
+    }
+    const auto* current = currentEntry();
+    if (saveActionFor (current) == SaveAction::AskWhere) { saveCurrentToBank(); return; }
+    const auto entry = *current;
+    const auto state = proc.currentState();
+    if (state.isEmpty()) return;
+    const auto revision = proc.presetRevision();
+    juce::Component::SafePointer<BrowserPanel> safe (this);
+    saving = true;
+    updateFooter();
+    runInBackground ([safe, entry, state, revision] (BankLibrary& library)
+    {
+        const bool saved = library.replacePreset (entry.bankId, entry.presetId, state, visibleModules (state));
+        juce::MessageManager::callAsync ([safe, entry, state, revision, saved]
         {
-            auto id = safe->catalog->banks[(size_t) r - 1].bankId;
-            save ([id] (BankLibrary&) { return id; });
+            if (! safe) return;
+            safe->saving = false;
+            if (! saved) showMessage (*safe, "Couldn't save preset", "The saved sound could not be updated.");
+            else if (safe->proc.presetRevision() == revision)
+                safe->proc.adoptSavedPreset (entry.id, entry.name, state);
+            safe->edited = safe->proc.isEdited();
+            safe->updateFooter();
+        });
+    });
+}
+
+void BrowserPanel::changeLibrary (std::function<bool (BankLibrary&)> action, juce::String failure,
+                                  juce::String selectBank)
+{
+    juce::Component::SafePointer<BrowserPanel> safe (this);
+    runInBackground ([safe, action = std::move (action), failure = std::move (failure)] (BankLibrary& library)
+    {
+        if (action (library)) return;
+        juce::MessageManager::callAsync ([safe, failure]
+        {
+            if (safe) showMessage (*safe, "Bank change failed", failure);
+        });
+    }, std::move (selectBank));
+}
+
+void BrowserPanel::createBank()
+{
+    juce::Component::SafePointer<BrowserPanel> safe (this);
+    askText (*this, "New bank", "Name for the new bank", "My bank", "Create", [safe] (juce::String name)
+    {
+        if (! safe) return;
+        safe->pool.addJob ([self = safe.getComponent(), safe, name]
+        {
+            const auto id = self->lib.createBank (name, {}, true);
+            auto updated = std::make_shared<const Catalog> (buildCatalog (self->lib, self->sbIndex));
+            juce::MessageManager::callAsync ([safe, updated, id]
+            {
+                if (! safe) return;
+                if (id.isEmpty()) showMessage (*safe, "Couldn't create bank", "The bank could not be written.");
+                safe->catalogReady (updated, id);
+            });
+        });
+    });
+}
+
+void BrowserPanel::prepareNewPreset()
+{
+    const auto* bank = viewedBank();
+    if (bank == nullptr || ! proc.shaperBox().isLoaded()) return;
+    juce::Component::SafePointer<BrowserPanel> safe (this);
+    const auto bankId = bank->bankId;
+    const auto format = proc.shaperBox().format();
+    const auto revision = proc.presetRevision();
+    newPresetButton.setButtonText (juce::String::fromUTF8 ("Preparing…"));
+    newPresetButton.setEnabled (false);
+    juce::Timer::callAfterDelay (30, [safe, format, bankId, revision]
+    {
+        if (! safe) return;
+        safe->newPresetButton.setButtonText ("+ New preset");
+        safe->newPresetButton.setEnabled (true);
+        if (safe->proc.presetRevision() != revision) return;
+        const auto cache = UserLists::defaultRoot().getChildFile ("default-state.sbstate");
+        const auto state = defaultShaperBoxState (cache, [format]
+        {
+            host::HostedShaperBox fresh;
+            juce::String error;
+            if (! fresh.load (format, 44100, 512, error)) return juce::MemoryBlock();
+            return host::unwrapFromShaperBox (fresh.getState(), format);
+        });
+        if (state.isEmpty() || ! safe->loadSound (state, "new:" + bankId, "New preset"))
+            showMessage (*safe, "Couldn't start preset", "ShaperBox's default sound couldn't be loaded.");
+        else if (safe->onCloseRequested && ! safe->undo) safe->onCloseRequested();
+    });
+}
+
+void BrowserPanel::copyPreset (CatalogEntry entry, const juce::String& bank, int index, bool duplicate)
+{
+    if (bank.isEmpty())
+    {
+        juce::Component::SafePointer<BrowserPanel> safe (this);
+        askText (*this, "New bank", "Name for the new bank", "My bank", "Copy",
+                 [safe, entry] (juce::String name)
+        {
+            if (! safe) return;
+            safe->changeLibrary ([entry, name] (BankLibrary& library)
+            {
+                juce::MemoryBlock state;
+                if (! entry.file.loadFileAsData (state)) return false;
+                const auto created = library.createBank (name, {}, true);
+                return library.addPreset (created, entry.name, state, entry.modules).isNotEmpty();
+            }, "Couldn't copy the preset to the new bank.");
+        });
+        return;
+    }
+    changeLibrary ([entry, bank, index, duplicate] (BankLibrary& library)
+    {
+        juce::MemoryBlock state;
+        if (! entry.file.loadFileAsData (state)) return false;
+        return library.addPreset (bank, entry.name + (duplicate ? " copy" : ""), state,
+                                  entry.modules, index).isNotEmpty();
+    }, "Couldn't copy the preset.");
+}
+
+void BrowserPanel::presetMenu (int row)
+{
+    const auto* item = list.entry (row);
+    if (item == nullptr) return;
+    const auto entry = *item;
+    auto* bank = viewedBank();
+    const bool ordered = bank != nullptr && entry.bankId == bank->bankId;
+    juce::PopupMenu menu, copies, moves;
+    juce::StringArray destinations;
+    if (catalog != nullptr)
+        for (const auto& group : catalog->banks)
+        {
+            destinations.add (group.bankId);
+            const int index = destinations.size() - 1;
+            copies.addItem (100 + index * 2, group.label);
+            if (group.bankId != entry.bankId) moves.addItem (101 + index * 2, group.label);
         }
+    copies.addItem (8, juce::String::fromUTF8 ("New bank…"));
+    if (entry.inBank)
+    {
+        menu.addItem (1, juce::String::fromUTF8 ("Rename…"));
+        menu.addItem (2, "Duplicate");
+    }
+    menu.addSubMenu ("Copy to bank", copies);
+    if (entry.inBank)
+    {
+        menu.addSubMenu ("Move to bank", moves, moves.getNumItems() > 0);
+        if (ordered)
+        {
+            menu.addItem (3, "Move up", row > 0);
+            menu.addItem (4, "Move down", row + 1 < list.numRows());
+        }
+        menu.addSeparator();
+        menu.addItem (5, juce::String::fromUTF8 ("Move to Trash…"));
+    }
+    juce::Component::SafePointer<BrowserPanel> safe (this);
+    const auto target = list.localAreaToGlobal (list.menuArea (row));
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&list).withTargetScreenArea (target),
+                        [safe, entry, row, ordered, destinations] (int result)
+    {
+        if (! safe || result <= 0) return;
+        if (result >= 100)
+        {
+            const auto dest = destinations[(result - 100) / 2];
+            if (dest.isEmpty()) return;
+            if (result % 2 == 0) safe->copyPreset (entry, dest);
+            else safe->changeLibrary ([entry, dest] (BankLibrary& library)
+            { return library.movePreset (entry.bankId, entry.presetId, dest); }, "Couldn't move the preset.");
+            return;
+        }
+        if (result == 8) { safe->copyPreset (entry, {}); return; }
+        if (result == 1)
+        {
+            askText (*safe, "Rename preset", "Preset name", entry.name, "Rename",
+                     [safe, entry] (juce::String name)
+            {
+                if (safe) safe->changeLibrary ([entry, name] (BankLibrary& library)
+                    { return library.renamePreset (entry.bankId, entry.presetId, name); }, "Couldn't rename the preset.");
+            });
+        }
+        else if (result == 2) safe->copyPreset (entry, entry.bankId, ordered ? row + 1 : -1, true);
+        else if (result == 3 || result == 4)
+            safe->changeLibrary ([entry, targetRow = row + (result == 3 ? -1 : 1)] (BankLibrary& library)
+                { return library.reorderPreset (entry.bankId, entry.presetId, targetRow); }, "Couldn't reorder the preset.");
+        else if (result == 5)
+            confirm (*safe, "Move " + entry.name + " to the Trash?", "The saved preset goes to the macOS Trash.",
+                     "Move to Trash", [safe, entry]
+            {
+                if (safe) safe->changeLibrary ([entry] (BankLibrary& library)
+                    { return library.trashPreset (entry.bankId, entry.presetId); }, "Couldn't move the preset to the Trash.");
+            });
     });
 }
 
@@ -670,7 +1073,7 @@ void BrowserPanel::updateSettingsPage()
 
 bool BrowserPanel::isBusy() const
 {
-    return choosing || juce::ModalComponentManager::getInstance()->getNumModalComponents() > 0;
+    return choosing || isDragAndDropActive() || juce::ModalComponentManager::getInstance()->getNumModalComponents() > 0;
 }
 
 void BrowserPanel::paint (juce::Graphics& g)
@@ -700,12 +1103,18 @@ void BrowserPanel::resized()
     header.removeFromRight (6);
     search.setBounds (header);
 
-    auto footer = r.removeFromBottom (kFooterHeight).reduced (6, 8);
-    prevButton.setBounds (footer.removeFromLeft (22));
-    nextButton.setBounds (footer.removeFromLeft (22));
-    saveButton.setBounds (footer.removeFromRight (88));
-    footer.removeFromRight (4);
-    currentLabel.setBounds (footer);
+    auto footer = r.removeFromBottom (kFooterHeight).reduced (6, 4);
+    auto headerRow = footer.removeFromTop (26);
+    prevButton.setBounds (headerRow.removeFromLeft (22));
+    nextButton.setBounds (headerRow.removeFromLeft (22));
+    currentLabel.setBounds (headerRow);
+    const int buttonWidth = footer.getWidth() / 3;
+    auto actionRow = footer;
+    revertButton.setBounds (actionRow.removeFromLeft (buttonWidth).reduced (2));
+    saveButton.setBounds (actionRow.removeFromLeft (buttonWidth).reduced (2));
+    saveAsButton.setBounds (actionRow.reduced (2));
+    undoButton.setBounds (footer.removeFromRight (54).reduced (2));
+    undoLabel.setBounds (footer);
 
     viewport.setBounds (r);
     settingsPage.setBounds (r);

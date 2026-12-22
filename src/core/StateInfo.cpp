@@ -3,9 +3,7 @@
 
 namespace shapershell
 {
-namespace
-{
-    juce::ValueTree decode (const juce::MemoryBlock& blob)
+    static juce::ValueTree decode (const juce::MemoryBlock& blob)
     {
         if (blob.getSize() < 7 || std::memcmp (blob.getData(), "#zip#\0", 6) != 0) return {};
         juce::MemoryInputStream raw (static_cast<const char*> (blob.getData()) + 6, blob.getSize() - 6, false);
@@ -14,6 +12,15 @@ namespace
         z.readIntoMemoryBlock (out);
         return juce::ValueTree::readFromData (out.getData(), out.getSize());
     }
+
+bool sameSound (const juce::MemoryBlock& a, const juce::MemoryBlock& b)
+{
+    auto first = decode (a);
+    auto second = decode (b);
+    if (first.getType().toString() != "PluginState" || second.getType() != first.getType()) return false;
+    first.removeProperty ("timestamp", nullptr);
+    second.removeProperty ("timestamp", nullptr);
+    return first.isEquivalentTo (second);
 }
 
 juce::StringArray visibleModules (const juce::MemoryBlock& blob)

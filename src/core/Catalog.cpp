@@ -8,6 +8,12 @@ int Catalog::indexOfKey (const juce::String& key) const
     return it != byKey.end() ? it->second : -1;
 }
 
+int Catalog::indexOfId (const juce::String& id) const
+{
+    if (auto it = aliases.find (id); it != aliases.end()) return indexOfKey (it->second);
+    return indexOfKey (id);
+}
+
 std::vector<int> Catalog::search (const juce::String& text) const
 {
     std::vector<int> out;
@@ -30,15 +36,23 @@ Catalog buildCatalog (const BankLibrary& lib, const SbIndex& idx)
     };
     auto addSb = [&add] (const SbPreset& p, const juce::String& origin)
     {
-        return add ({ "sb:" + p.hash, "sb:" + p.hash, p.name, origin, p.modules, p.datFile });
+        return add ({ "sb:" + p.hash, "sb:" + p.hash, p.name, origin, p.modules, p.datFile, {}, {}, false, false });
     };
 
     for (auto& b : lib.banks())
     {
         CatalogGroup g { b.displayName, b.id, {} };
         for (auto& p : lib.presets (b.id))
-            g.entries.push_back (add ({ p.key, "bank:" + b.id + "/" + p.file.getFileName(),
-                                        p.name, b.displayName, p.modules, p.file }));
+        {
+            const auto id = p.id.isEmpty() ? p.legacyId : p.key;
+            if (p.id.isNotEmpty())
+            {
+                if (p.legacyKey.isNotEmpty()) c.aliases.emplace (p.legacyKey, p.key);
+                if (p.legacyId.isNotEmpty()) c.aliases.emplace (p.legacyId, p.key);
+            }
+            g.entries.push_back (add ({ p.key, id, p.name, b.displayName, p.modules, p.file,
+                                        p.id, b.id, b.madeHere, true }));
+        }
         c.banks.push_back (std::move (g));
     }
 

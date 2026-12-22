@@ -7,6 +7,7 @@
 #include "ui/Drawer.h"
 #include "host/NativeOverlay.h"
 #include "core/ShaperShellState.h"
+#include "core/StateExtract.h"
 #include <CoreFoundation/CoreFoundation.h>
 
 static juce::File fileArg (const juce::String& p)
@@ -126,6 +127,55 @@ static int roundTrip (const juce::StringArray& a)
         d = firstDifference (src, got, ignore);
     std::cout << (d.isEmpty() ? juce::String ("IDENTICAL") : "DIFFERENT at " + d) << "\n";
     return d.isEmpty() ? 0 : 1;
+}
+
+// Compare a preset with the state ShaperBox returns after loading it.
+static int stateDiff (const juce::StringArray& args)
+{
+    if (args.size() != 1) return 2;
+    const auto file = fileArg (args[0]);
+    auto preset = shapershell::extractState (file);
+    if (! preset) return 1;
+    shapershell::host::HostedShaperBox box;
+    juce::String error;
+    if (! box.load (shapershell::host::PluginFormat::VST3, 44100, 512, error)
+        || ! box.setPresetBlob (*preset))
+    {
+        std::cerr << "Couldn't load the preset: " << error << "\n";
+        return 1;
+    }
+    const auto before = decodeState (*preset);
+    const auto after = decodeState (shapershell::host::unwrapFromShaperBox (box.getState(), box.format()));
+    if (! before.isValid() || ! after.isValid()) return 1;
+
+    std::function<void (juce::ValueTree, juce::ValueTree, juce::String)> report;
+    report = [&] (juce::ValueTree a, juce::ValueTree b, juce::String path)
+    {
+        if (a.getType() != b.getType())
+            std::cout << path << ": " << a.getType().toString() << " -> " << b.getType().toString() << "\n";
+        juce::StringArray properties;
+        for (const auto& node : { a, b })
+            for (int i = 0; i < node.getNumProperties(); ++i)
+                properties.addIfNotAlreadyThere (node.getPropertyName (i).toString());
+        for (const auto& name : properties)
+        {
+            const juce::Identifier key (name);
+            if (a.getProperty (key) != b.getProperty (key) || a.hasProperty (key) != b.hasProperty (key))
+                std::cout << path << "/" << name << "\n";
+        }
+        for (int i = 0; i < juce::jmax (a.getNumChildren(), b.getNumChildren()); ++i)
+        {
+            auto oldChild = a.getChild (i), newChild = b.getChild (i);
+            auto child = oldChild.isValid() ? oldChild : newChild;
+            auto childPath = path + "/" + child.getType().toString() + "[" + juce::String (i) + "]";
+            if (! oldChild.isValid() || ! newChild.isValid())
+                std::cout << childPath << (oldChild.isValid() ? " removed" : " added") << "\n";
+            else report (oldChild, newChild, childPath);
+        }
+    };
+    if (before.isEquivalentTo (after)) std::cout << "IDENTICAL\n";
+    else report (before, after, before.getType().toString());
+    return 0;
 }
 
 namespace
@@ -370,13 +420,16 @@ static int uiSnap (const juce::StringArray& a)
     shapershell::PluginProcessor::Options o;
     o.loader = [] (shapershell::host::HostedShaperBox& h, juce::String& e) { return h.load (shapershell::host::PluginFormat::VST3, 44100.0, 512, e); };
     o.formatName = "vst3";
+    const bool fixture = a.size() > 4;
+    if (fixture) o.dataDir = fileArg (a[4]);
     shapershell::PluginProcessor proc (o);
+    const auto dataRoot = fixture ? o.dataDir : shapershell::UserLists::defaultRoot();
     // section "settings" shows the settings page; "drawer" renders the whole drawer with its handle
     const auto section = a.size() > 3 ? a[3] : juce::String();
     if (section.isNotEmpty() && section != "settings" && section != "drawer") proc.setShellSetting ("lastSection", section);
     juce::Component window;
     window.setSize (900, a.size() > 2 ? a[2].getIntValue() : 820);
-    shapershell::ui::Drawer drawer (window, std::make_unique<shapershell::ui::BrowserPanel> (proc));
+    shapershell::ui::Drawer drawer (window, std::make_unique<shapershell::ui::BrowserPanel> (proc, dataRoot, ! fixture));
     auto& panel = drawer.panel();
     drawer.setSize (shapershell::ui::DrawerLogic::kWidth + shapershell::ui::DrawerLogic::kHandle, window.getHeight());
     if (section != "drawer") panel.setSize (a.size() > 2 ? a[1].getIntValue() : 300, window.getHeight());
@@ -424,13 +477,14 @@ static int editorWin (const juce::StringArray& a)
     return 0;
 }
 
-juce::StringArray commandNames() { return { "list", "getstate", "roundtrip", "nulltest", "makepresets", "uisnap", "editorwin" }; }
+juce::StringArray commandNames() { return { "list", "getstate", "roundtrip", "statediff", "nulltest", "makepresets", "uisnap", "editorwin" }; }
 
 int run (const juce::String& command, const juce::StringArray& args)
 {
     if (command == "list") return list();
     if (command == "getstate") return getState (args);
     if (command == "roundtrip") return roundTrip (args);
+    if (command == "statediff") return stateDiff (args);
     if (command == "nulltest") return nullTest (args);
     if (command == "makepresets") return makePresets (args);
     if (command == "uisnap") return uiSnap (args);

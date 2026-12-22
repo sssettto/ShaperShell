@@ -135,3 +135,30 @@ TEST_CASE("loading a preset sets ShaperBox and is remembered in the saved state"
     REQUIRE (testutil::sameState (testutil::decodeBlob (host::unwrapFromShaperBox (sb2, host::PluginFormat::VST3)),
                                   testutil::decodeBlob (blob)));
 }
+
+TEST_CASE ("loaded sounds, a changed master mix and new presets report edit state", "[shaperbox]")
+{
+    testutil::TempDir temp;
+    PluginProcessor p (realLoader (temp.dir));
+    REQUIRE (p.loadError().isEmpty());
+    REQUIRE_FALSE (p.isEdited());
+    juce::MemoryBlock state;
+    REQUIRE (testutil::fixtures().getChildFile ("state.dat").loadFileAsData (state));
+    REQUIRE (p.loadPreset (state, "sb:sample", "Sample"));
+    REQUIRE_FALSE (p.isEdited());
+    auto tree = testutil::decodeBlob (state);
+    auto mix = tree.getChildWithProperty ("id", "masterMix");
+    REQUIRE (mix.isValid());
+    mix.setProperty ("value", 0.25, nullptr);
+    juce::MemoryOutputStream out;
+    out.write ("#zip#\0", 6);
+    {
+        juce::GZIPCompressorOutputStream compressed (out);
+        tree.writeToStream (compressed);
+    }
+    REQUIRE (p.shaperBox().setPresetBlob (out.getMemoryBlock()));
+    REQUIRE (p.isEdited());
+    REQUIRE (p.startNewPreset ("Demo", state));
+    REQUIRE (p.isEdited());
+    REQUIRE (p.currentPresetId() == "new:Demo");
+}

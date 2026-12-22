@@ -14,14 +14,22 @@ class PluginProcessor;
 
 namespace ui
 {
+    enum class SaveAction { InPlace, AskWhere };
+    inline SaveAction saveActionFor (const CatalogEntry* entry)
+    {
+        return entry != nullptr && entry->inBank && entry->editable ? SaveAction::InPlace : SaveAction::AskWhere;
+    }
+
     // ShaperShell's preset browser, beside ShaperBox's editor. Library work (refresh, import,
     // export, bank changes) runs on one background thread, so it is done in order and never
     // blocks the plugin window.
     class BrowserPanel : public juce::Component,
-                         public juce::FileDragAndDropTarget
+                         public juce::FileDragAndDropTarget,
+                         public juce::DragAndDropContainer,
+                         private juce::Timer
     {
     public:
-        explicit BrowserPanel (PluginProcessor&);
+        explicit BrowserPanel (PluginProcessor&, juce::File dataRoot = UserLists::defaultRoot(), bool scanShaperBox = true);
         ~BrowserPanel() override;
 
         std::function<void()> onCloseRequested;            // the close button (the drawer slides away)
@@ -31,6 +39,10 @@ namespace ui
         bool isBusy() const;                                // a menu, dialog or folder chooser is up
         bool isTyping() const { return search.hasKeyboardFocus (false); }
 
+        void step (int delta);
+        void revealCurrent();
+        void setDrawerOpen (bool);
+        juce::String currentDescription() const;
         void presetChanged();   // the processor loaded or restored a preset
 
         void paint (juce::Graphics&) override;
@@ -60,14 +72,38 @@ namespace ui
         void restoreSection (const juce::String&);
 
         // actions
-        void load (int row);
-        void step (int delta);
+        void load (int row, bool focusList = true);
         void pickRandom();
         void toggleFavourite (int row);
         void chooseImportFolder();
         void startImport (const juce::File& folder);
         void bankMenu (int bankIndex);
         void saveCurrentToBank();
+        void saveCurrent();
+        void revertCurrent();
+        void undoLoad();
+        void timerCallback() override;
+        bool loadSound (const juce::MemoryBlock&, const juce::String& id, const juce::String& name);
+        const CatalogEntry* currentEntry() const;
+        const CatalogGroup* viewedBank() const;
+        void restoreBaseline();
+        void chooseBank (juce::Component&, bool includeNew, const juce::String& excluded,
+                         std::function<void (juce::String)> chosen);
+        void createBank();
+        void prepareNewPreset();
+        void presetMenu (int row);
+        void copyPreset (CatalogEntry, const juce::String& bank, int index = -1, bool duplicate = false);
+        void changeLibrary (std::function<bool (BankLibrary&)> action, juce::String failure,
+                            juce::String selectBank = {});
+        void saveCopyTo (const juce::String& bank);
+        struct UnsavedSound
+        {
+            juce::MemoryBlock state, baseline;
+            juce::String id, name;
+            double expires = 0;
+        };
+        std::optional<UnsavedSound> undo;
+        bool edited = false, saving = false, drawerOpen = false;
         void updateFooter();
         void updateSettingsPage();
 
@@ -95,7 +131,10 @@ namespace ui
                    gearButton { "Settings", IconButton::Icon::Gear },
                    prevButton { "Previous preset", IconButton::Icon::Previous },
                    nextButton { "Next preset", IconButton::Icon::Next };
-        juce::TextButton importButton { "Import" }, saveButton { "Save to bank" };
+        juce::TextButton importButton { "Import" }, saveButton { "Save" }, saveAsButton { juce::String::fromUTF8 ("Save as…") },
+                         revertButton { "Revert" }, undoButton { "Undo" },
+                         newPresetButton { "+ New preset" }, bankActions { juce::String::fromUTF8 ("⋯") };
+        juce::Label undoLabel;
         juce::Viewport viewport;
         juce::Component settingsPage;
         SectionView sideChoice;

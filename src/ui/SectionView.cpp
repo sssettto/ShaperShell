@@ -40,13 +40,13 @@ void SectionView::setSelected (int i) { if (selected != i) { selected = i; repai
 int SectionView::heightForWidth (int width) const
 {
     juce::Array<juce::Rectangle<int>> r;
-    return kTitleHeight + layoutChips (chips, width - 2 * kSidePad, r) + kBottomPad;
+    return chipsTop() + layoutChips (chips, width - 2 * kSidePad, r) + kBottomPad;
 }
 
 void SectionView::resized()
 {
     layoutChips (chips, getWidth() - 2 * kSidePad, rects);
-    for (auto& r : rects) r.translate (kSidePad, kTitleHeight);
+    for (auto& r : rects) r.translate (kSidePad, chipsTop());
 }
 
 void SectionView::paint (juce::Graphics& g)
@@ -55,6 +55,12 @@ void SectionView::paint (juce::Graphics& g)
     g.setColour (p.textDim);
     g.setFont (juce::FontOptions (11.0f));
     g.drawText (title, kSidePad, 4, getWidth() - 2 * kSidePad, kTitleHeight - 6, juce::Justification::centredLeft);
+    if (showNote)
+    {
+        g.setFont (juce::FontOptions (12.0f));
+        g.drawFittedText (emptyNote, { kSidePad, kTitleHeight, getWidth() - 2 * kSidePad, 34 },
+                          juce::Justification::topLeft, 2);
+    }
     g.setFont (chipFont());
     for (int i = 0; i < chips.size(); ++i)
     {
@@ -62,9 +68,9 @@ void SectionView::paint (juce::Graphics& g)
         const float rad = r.getHeight() * 0.5f;
         g.setColour (outline ? p.bar : p.chip);
         g.fillRoundedRectangle (r, rad);
-        if (i == selected || outline)
+        if (i == selected || i == dropChip || outline)
         {
-            g.setColour (i == selected ? p.accent : p.line);
+            g.setColour (i == selected || i == dropChip ? p.accent : p.line);
             g.drawRoundedRectangle (r.reduced (0.5f), rad, 1.0f);
         }
         g.setColour (p.text);
@@ -85,5 +91,31 @@ void SectionView::mouseUp (const juce::MouseEvent& e)
     if (i < 0) return;
     if (e.mods.isPopupMenu()) { if (onMenu) onMenu (i); }
     else if (onClick) onClick (i);
+}
+
+bool SectionView::isInterestedInDragSource (const SourceDetails& d)
+{
+    return dropChipCount > 0 && onPresetDrop && d.description.toString().startsWith ("preset:");
+}
+
+void SectionView::itemDragMove (const SourceDetails& d)
+{
+    const int index = chipAt (d.localPosition);
+    dropChip = index < dropChipCount ? index : -1;
+    repaint();
+}
+
+void SectionView::itemDragExit (const SourceDetails&)
+{
+    dropChip = -1;
+    repaint();
+}
+
+void SectionView::itemDropped (const SourceDetails& d)
+{
+    const int index = chipAt (d.localPosition);
+    itemDragExit (d);
+    if (index >= 0 && index < dropChipCount && onPresetDrop)
+        onPresetDrop (d.description.toString().substring (7), index);
 }
 }

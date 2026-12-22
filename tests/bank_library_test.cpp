@@ -20,8 +20,8 @@ TEST_CASE("create, add and list a bank")
     testutil::TempDir t;
     auto lib = makeLib (t.dir);
     auto id = lib.createBank ("GOXAN", "/Volumes/USB/GOXAN");
-    REQUIRE (lib.addPreset (id, "Wave", blob ("#zip#one"), { "time", "volume" }));
-    REQUIRE (lib.addPreset (id, "Evil", blob ("#zip#two"), { "filter" }));
+    REQUIRE (lib.addPreset (id, "Wave", blob ("#zip#one"), { "time", "volume" }).isNotEmpty());
+    REQUIRE (lib.addPreset (id, "Evil", blob ("#zip#two"), { "filter" }).isNotEmpty());
 
     auto banks = lib.banks();
     REQUIRE (banks.size() == 1);
@@ -34,7 +34,7 @@ TEST_CASE("create, add and list a bank")
     REQUIRE (ps[0].name == "Wave");
     REQUIRE (ps[0].bank == id);
     REQUIRE (ps[0].modules == juce::StringArray { "time", "volume" });
-    REQUIRE (ps[0].key == testutil::md5 (blob ("#zip#one")));
+    REQUIRE (ps[0].legacyKey == testutil::md5 (blob ("#zip#one")));
     juce::MemoryBlock stored;
     REQUIRE (ps[1].file.loadFileAsData (stored));
     REQUIRE (stored == blob ("#zip#two"));
@@ -56,8 +56,8 @@ TEST_CASE("unsafe and colliding preset names get distinct safe files but keep th
     testutil::TempDir t;
     auto lib = makeLib (t.dir);
     auto id = lib.createBank ("X", {});
-    REQUIRE (lib.addPreset (id, "A/B:C", blob ("#zip#1"), {}));
-    REQUIRE (lib.addPreset (id, "A/B:C", blob ("#zip#2"), {}));
+    REQUIRE (lib.addPreset (id, "A/B:C", blob ("#zip#1"), {}).isNotEmpty());
+    REQUIRE (lib.addPreset (id, "A/B:C", blob ("#zip#2"), {}).isNotEmpty());
     auto ps = lib.presets (id);
     REQUIRE (ps.size() == 2);
     REQUIRE (ps[0].name == "A/B:C");
@@ -78,7 +78,7 @@ TEST_CASE("names are stored NFC")
     auto nfd = juce::String (juce::CharPointer_UTF8 ("\xe3\x83\x86\xe3\x82\x99"));   // テ + combining dakuten
     auto nfc = juce::String (juce::CharPointer_UTF8 ("\xe3\x83\x87"));               // デ
     auto id = lib.createBank (nfd, {});
-    REQUIRE (lib.addPreset (id, nfd, blob ("#zip#n"), {}));
+    REQUIRE (lib.addPreset (id, nfd, blob ("#zip#n"), {}).isNotEmpty());
     REQUIRE (lib.banks()[0].displayName == nfc);
     REQUIRE (lib.presets (id)[0].name == nfc);
 }
@@ -108,7 +108,7 @@ TEST_CASE("a library reopened on the same folder sees the same data")
     {
         auto lib = makeLib (t.dir);
         id = lib.createBank ("Keep", "/src");
-        REQUIRE (lib.addPreset (id, "P", blob ("#zip#k"), { "time" }));
+        REQUIRE (lib.addPreset (id, "P", blob ("#zip#k"), { "time" }).isNotEmpty());
     }
     auto again = makeLib (t.dir);
     REQUIRE (again.banks().size() == 1);
@@ -122,7 +122,47 @@ TEST_CASE("unknown bank ids are handled without crashing")
     testutil::TempDir t;
     auto lib = makeLib (t.dir);
     REQUIRE (lib.presets ("nope").isEmpty());
-    REQUIRE_FALSE (lib.addPreset ("nope", "x", blob ("#zip#"), {}));
+    REQUIRE_FALSE (lib.addPreset ("nope", "x", blob ("#zip#"), {}).isNotEmpty());
     REQUIRE_FALSE (lib.renameBank ("nope", "y"));
     REQUIRE_FALSE (lib.trashBank ("nope"));
+}
+
+TEST_CASE ("replacePreset keeps the id and protects imported banks")
+{
+    testutil::TempDir temp;
+    BankLibrary lib (temp.dir);
+    const auto owned = lib.createBank ("Mine", {}, true);
+    const auto imported = lib.createBank ("Imported", {});
+    const auto first = lib.addPreset (owned, "One", blob ("#zip#old"), {});
+    const auto protectedId = lib.addPreset (imported, "One", blob ("#zip#old"), {});
+    REQUIRE (lib.replacePreset (owned, first, blob ("#zip#edited"), {}));
+    REQUIRE (lib.presets (owned)[0].id == first);
+    REQUIRE_FALSE (lib.replacePreset (imported, protectedId, blob ("#zip#edited"), {}));
+    REQUIRE (lib.movePreset (owned, first, imported));
+    REQUIRE (lib.findPreset (first)->bank == imported);
+}
+
+TEST_CASE ("duplicate, rename, reorder and Trash preserve the other preset identities")
+{
+    testutil::TempDir temp;
+    juce::File trashed;
+    BankLibrary lib (temp.dir, [&] (const juce::File& file) { trashed = file; return true; });
+    const auto bank = lib.createBank ("Mine", {}, true);
+    const auto state = blob ("#zip#demo");
+    const auto a = lib.addPreset (bank, "A", state, {});
+    const auto b = lib.addPreset (bank, "A copy", state, {}, 1);
+    REQUIRE (a.isNotEmpty());
+    REQUIRE (b.isNotEmpty());
+    REQUIRE (a != b);
+    REQUIRE_FALSE (lib.renamePreset (bank, b, " "));
+    REQUIRE (lib.renamePreset (bank, b, "A"));
+    REQUIRE (lib.findPreset (b)->name == "A");
+    REQUIRE (lib.findPreset (a)->file != lib.findPreset (b)->file);
+    REQUIRE (lib.reorderPreset (bank, b, 0));
+    REQUIRE (lib.presets (bank)[0].id == b);
+    const auto path = lib.findPreset (b)->file;
+    REQUIRE (lib.trashPreset (bank, b));
+    REQUIRE (trashed == path);
+    REQUIRE_FALSE (lib.findPreset (b).has_value());
+    REQUIRE (lib.presets (bank)[0].id == a);
 }

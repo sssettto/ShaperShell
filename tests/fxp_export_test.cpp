@@ -40,8 +40,8 @@ TEST_CASE("an exported bank re-imports to the same states, with safe file names"
     auto id = lib.createBank ("My Bank", {});
     auto a = *extractState (testutil::bankFixtures().getChildFile ("files/GOXAN-#DEEPINURMOM.fst"));
     auto b = *extractState (testutil::bankFixtures().getChildFile ("files/BIOSPHERE-AUREA (jasper).fxp"));
-    REQUIRE (lib.addPreset (id, "A/B", a, {}));
-    REQUIRE (lib.addPreset (id, "Aurea", b, {}));
+    REQUIRE (lib.addPreset (id, "A/B", a, {}).isNotEmpty());
+    REQUIRE (lib.addPreset (id, "Aurea", b, {}).isNotEmpty());
 
     auto out = exportBank (lib, id, t.dir.getChildFile ("export"), 198147);
     REQUIRE (out.isDirectory());
@@ -65,7 +65,7 @@ TEST_CASE("exporting a bank twice makes a second folder")
     auto lib = makeLib (t.dir.getChildFile ("lib"));
     auto id = lib.createBank ("X", {});
     auto preset = testutil::bankFixtures().getChildFile ("files/GOXAN-#DEEPINURMOM.fst");
-    REQUIRE (lib.addPreset (id, "p", *extractState (preset), {}));
+    REQUIRE (lib.addPreset (id, "p", *extractState (preset), {}).isNotEmpty());
     auto dest = t.dir.getChildFile ("export");
     REQUIRE (exportBank (lib, id, dest, 198147).getFileName() == "X");
     REQUIRE (exportBank (lib, id, dest, 198147).getFileName() == "X 2");

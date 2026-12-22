@@ -12,6 +12,7 @@ namespace shapershell::ui
     // events over it away from ShaperBox.
     class Drawer : public juce::Component,
                    public juce::FileDragAndDropTarget,
+                   public juce::TooltipClient,
                    private juce::Timer
     {
     public:
@@ -24,6 +25,7 @@ namespace shapershell::ui
         void detach();
         void setOpen (bool o) { o ? logic.open() : logic.close(); }
 
+        juce::String getTooltip() override;
         void paint (juce::Graphics&) override;
         void resized() override;
         void mouseUp (const juce::MouseEvent&) override;
@@ -42,6 +44,8 @@ namespace shapershell::ui
         host::OverlayEventFilter events;
         float amount = 0.0f;   // 0 closed .. 1 open
         int ticks = 0;
-        bool edgeHot = false;
+        bool edgeHot = false, wasOpen = false;
+        HandlePart hoverPart = HandlePart::None;
+        juce::TooltipWindow tooltip { this, 600 };
     };
 }

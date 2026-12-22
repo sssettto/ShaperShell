@@ -7,10 +7,22 @@ namespace shapershell::ui
     // When the browser drawer opens and closes. It slides out over ShaperBox's left side when the
     // pointer rests on the window's left edge, and slides away when the pointer leaves it.
     // Positions are measured from the drawer's edge (see fromEdge); times in milliseconds.
+    enum class HandlePart { None, Previous, Tab, Next };
+
     class DrawerLogic
     {
     public:
         static constexpr int kHandle = 16, kWidth = 300;
+
+        static HandlePart handlePartAt (int y, int height)
+        {
+            if (y < 0 || y >= height) return HandlePart::None;
+            const int top = (height - 80) / 2;
+            if (y >= top && y < top + 80) return HandlePart::Tab;
+            if (y >= top - 22 && y < top) return HandlePart::Previous;
+            if (y >= top + 80 && y < top + 102) return HandlePart::Next;
+            return HandlePart::None;
+        }
 
         // Geometry. The handle sits beside ShaperBox (the window is ShaperBox plus the handle);
         // the drawer's view is the panel plus the handle, sliding over ShaperBox from that side.
@@ -41,7 +53,8 @@ namespace shapershell::ui
             {
                 const bool onEdge = inHeight && mouse.x >= 0 && mouse.x < kHandle;
                 if (! onEdge) { armed = true; hotSince = -1; return; }
-                if (! armed || buttonDown) { hotSince = -1; return; }
+                const auto part = handlePartAt (mouse.y, height);
+                if (! armed || buttonDown || part == HandlePart::Previous || part == HandlePart::Next) { hotSince = -1; return; }
                 if (hotSince < 0) hotSince = now;
                 else if (now - hotSince >= kOpenDelayMs) open();
                 return;

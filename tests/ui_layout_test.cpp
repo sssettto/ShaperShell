@@ -178,3 +178,63 @@ TEST_CASE("the handle sits beside ShaperBox: the window is ShaperBox plus the ha
     REQUIRE (DL::fromEdge (DrawerSide::Right, { 827, 50 }, 828) == juce::Point<int> (0, 50));
     REQUIRE (DL::fromEdge (DrawerSide::Right, { 500, 50 }, 828) == juce::Point<int> (327, 50));
 }
+
+TEST_CASE("handle arrows step without opening the drawer")
+{
+    using ui::DrawerLogic;
+    using ui::HandlePart;
+    constexpr int height = 800;
+    constexpr int tabTop = (height - 80) / 2;
+    REQUIRE (DrawerLogic::handlePartAt (tabTop - 11, height) == HandlePart::Previous);
+    REQUIRE (DrawerLogic::handlePartAt (tabTop + 40, height) == HandlePart::Tab);
+    REQUIRE (DrawerLogic::handlePartAt (tabTop + 91, height) == HandlePart::Next);
+    REQUIRE (DrawerLogic::handlePartAt (10, height) == HandlePart::None);
+    DrawerLogic drawer;
+    drawer.update (0, { 2, tabTop - 11 }, height, false, false, false);
+    drawer.update (1000, { 2, tabTop - 11 }, height, false, false, false);
+    REQUIRE_FALSE (drawer.isOpen());
+}
+
+#include "ui/BrowserPanel.h"
+#include "plugin/DefaultState.h"
+#include "TestUtil.h"
+
+TEST_CASE ("Save works in place only in banks made here")
+{
+    CatalogEntry entry;
+    REQUIRE (ui::saveActionFor (nullptr) == ui::SaveAction::AskWhere);
+    REQUIRE (ui::saveActionFor (&entry) == ui::SaveAction::AskWhere);
+    entry.inBank = true;
+    REQUIRE (ui::saveActionFor (&entry) == ui::SaveAction::AskWhere);
+    entry.editable = true;
+    REQUIRE (ui::saveActionFor (&entry) == ui::SaveAction::InPlace);
+}
+
+TEST_CASE ("the row menu and drop gaps use the displayed row geometry")
+{
+    auto catalog = std::make_shared<Catalog>();
+    catalog->entries.resize (4);
+    ui::PresetList list;
+    list.setRows (catalog, { 0, 1, 2, 3 }, false, {});
+    list.setSize (300, list.preferredHeight());
+    REQUIRE (list.rowBounds (2).contains (list.menuArea (2)));
+    REQUIRE (list.menuArea (2).getRight() <= 270);
+    REQUIRE (list.insertIndexAt (-10) == 0);
+    REQUIRE (list.insertIndexAt (2 * list.kRowHeight + 1) == 2);
+    REQUIRE (list.insertIndexAt (2 * list.kRowHeight + 20) == 3);
+    REQUIRE (list.insertIndexAt (1000) == 4);
+}
+
+TEST_CASE ("default preset state is captured once and invalid capture is ignored")
+{
+    testutil::TempDir temp;
+    auto file = temp.dir.getChildFile ("default.sbstate");
+    REQUIRE (defaultShaperBoxState (file, [] { return juce::MemoryBlock(); }).isEmpty());
+    REQUIRE_FALSE (file.existsAsFile());
+    const juce::MemoryBlock blob ("#zip#\0state", 11);
+    int captures = 0;
+    auto capture = [&] { ++captures; return blob; };
+    REQUIRE (defaultShaperBoxState (file, capture) == blob);
+    REQUIRE (defaultShaperBoxState (file, capture) == blob);
+    REQUIRE (captures == 1);
+}

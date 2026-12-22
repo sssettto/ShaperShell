@@ -69,3 +69,13 @@ ShaperBox vs. a second ShaperBox instance also gives 0 for presets without the N
 - Not separately reported yet: import while Ableton is open, Trash, dice, ShaperBox's own Save,
   .fxp export drag-in, favourites surviving a restart.
 - Issue raised: the browser makes the window wider, pushing ShaperBox's editor off the screen.
+
+## Drawer workflows
+
+The Debug AU and VST3 builds installed successfully. CTest passed 93 tests with three optional real-library checks skipped. Apple Audio Unit validation passed for `aumf SpSh Seto`.
+
+The drawer snapshots used a temporary sample bank. They show the handle arrows, bank header, and two-row footer. The preset probe found only the root timestamp changed in three public fixture round-trips. The processor integration test verified that a ShaperBox master mix change marks the sound edited.
+
+The first New preset action captures the default sound on the message thread because plug-in creation can depend on it. The button displays Preparing before the capture. Subsequent uses load the cached state.
+
+The Ableton interaction check is pending. Check closed-handle navigation, edited state and Revert, Save as into a new bank, Save in place, protected imported-bank Save, Undo, preset and bank menus, New preset, and drag copy and reorder.

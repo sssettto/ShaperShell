@@ -20,7 +20,7 @@ int migrateBanksPacks (const SbIndex& index, BankLibrary& library)
             if (! p.datFile.loadFileAsData (blob)) continue;
             auto name = toNFC (p.name).trim();
             if (name.endsWithIgnoreCase (tag)) name = name.dropLastCharacters (tag.length()).trim();
-            if (library.addPreset (id, name, blob, p.modules)) ++migrated;
+            if (library.addPreset (id, name, blob, p.modules).isNotEmpty()) ++migrated;
         }
     }
     marker.replaceWithText (juce::Time::getCurrentTime().toISO8601 (true));

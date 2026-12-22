@@ -49,6 +49,7 @@ bool UserLists::isFavourite (const juce::String& key) const { return favs.contai
 
 void UserLists::setFavourite (const juce::String& key, bool on)
 {
+    favs = load (root.getChildFile ("favourites.json"));
     if (on == favs.contains (key) || key.isEmpty()) return;
     if (on) favs.add (key); else favs.removeString (key);
     save (root.getChildFile ("favourites.json"), favs);
@@ -59,6 +60,7 @@ juce::StringArray UserLists::favourites() const { return favs; }
 void UserLists::noteLoaded (const juce::String& key)
 {
     if (key.isEmpty()) return;
+    recents = load (root.getChildFile ("recent.json"));
     recents.removeString (key);
     recents.insert (0, key);
     recents.removeRange (kMaxRecent, recents.size());
@@ -66,6 +68,24 @@ void UserLists::noteLoaded (const juce::String& key)
 }
 
 juce::StringArray UserLists::recent() const { return recents; }
+
+void UserLists::rekey (const std::map<juce::String, juce::String>& aliases)
+{
+    auto migrate = [&] (juce::StringArray& keys, const char* name)
+    {
+        const auto file = root.getChildFile (name);
+        const auto previous = load (file);
+        keys.clear();
+        for (const auto& key : previous)
+        {
+            const auto found = aliases.find (key);
+            keys.addIfNotAlreadyThere (found == aliases.end() ? key : found->second);
+        }
+        if (keys != previous) save (file, keys);
+    };
+    migrate (favs, "favourites.json");
+    migrate (recents, "recent.json");
+}
 
 juce::StringArray UserLists::existing (const juce::StringArray& keys, const std::set<juce::String>& known)
 {

@@ -8,6 +8,7 @@ target_sources(shapershell_tests PRIVATE
     hosted_shaperbox_test.cpp
     state_extract_test.cpp
     state_info_test.cpp
+    state_compare_test.cpp
     naming_test.cpp
     bank_library_test.cpp
     importer_test.cpp

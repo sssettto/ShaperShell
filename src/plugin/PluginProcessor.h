@@ -50,7 +50,16 @@ public:
     const juce::String& loadError() const { return error; }
 
     // Loads a raw "#zip#" preset into ShaperBox and remembers which one it is.
-    bool loadPreset (const juce::MemoryBlock& blob, const juce::String& id, const juce::String& name);
+    bool loadPreset (const juce::MemoryBlock& blob, const juce::String& id, const juce::String& name,
+                     const juce::MemoryBlock* reference = nullptr);
+    juce::MemoryBlock currentState();
+    juce::MemoryBlock presetBaseline() const;
+    bool isEdited();
+    bool startNewPreset (const juce::String& bank, const juce::MemoryBlock&);
+    bool awaitingBaseline() const;
+    void restoreBaseline (const juce::MemoryBlock&);
+    void adoptSavedPreset (const juce::String& id, const juce::String& name, const juce::MemoryBlock&);
+    unsigned presetRevision() const { return revision.load(); }
     juce::String currentPresetId() const;
     juce::String currentPresetName() const;
 
@@ -69,6 +78,9 @@ private:
     juce::MemoryBlock lastRawState;   // returned unchanged on save while ShaperBox can't load
     juce::var shell;                  // DynamicObject: presetId, presetName, panelOpen, lastSection
     mutable juce::CriticalSection shellLock;
+    juce::MemoryBlock baseline;
+    bool needsBaseline = true;
+    std::atomic<unsigned> revision { 0 };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PluginProcessor)
 };

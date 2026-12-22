@@ -52,7 +52,7 @@ TEST_CASE("the catalogue lists ShaperShell banks first, then ShaperBox's section
     REQUIRE (c.entries.size() == 7);   // Banks@ copies excluded
 
     auto& wave = c.entries[(size_t) c.banks[0].entries[0]];
-    REQUIRE (wave.key == testutil::md5 (juce::MemoryBlock ("#zip#w", 6)));
+    REQUIRE (wave.key == "bank:" + wave.presetId);
     REQUIRE (wave.origin == "GOXAN");
     REQUIRE (wave.modules == juce::StringArray { "time", "volume" });
     REQUIRE (c.indexOfKey (wave.key) == c.banks[0].entries[0]);
@@ -72,4 +72,28 @@ TEST_CASE("search finds presets by name across every section, ignoring case")
     REQUIRE (names (c, c.search ("wobble")) == juce::StringArray { "Evil Wobble", "Big WOBBLE", "shared wobble" });
     REQUIRE (c.search ("  ").size() == c.entries.size());
     REQUIRE (c.search ("nothing like this").empty());
+}
+
+TEST_CASE ("legacy project ids resolve to the same stable preset after a move")
+{
+    testutil::TempDir temp;
+    BankLibrary lib (temp.dir);
+    const auto from = lib.createBank ("From", {});
+    const auto to = lib.createBank ("To", {}, true);
+    const auto state = temp.dir.getChildFile (from).getChildFile ("Wave.sbstate");
+    REQUIRE (state.replaceWithData ("#zip#w", 6));
+    const auto metadata = state.getSiblingFile ("bank.json");
+    REQUIRE (metadata.replaceWithText (R"({"displayName":"From","presets":[{"name":"Wave","file":"Wave.sbstate","key":"legacy-hash"}]})"));
+    const auto legacy = "bank:" + from + "/Wave.sbstate";
+    const auto migration = lib.ensureIds();
+    REQUIRE (migration.at ("legacy-hash") == migration.at (legacy));
+    REQUIRE (lib.ensureIds().empty());
+    const auto id = lib.presets (from)[0].id;
+    REQUIRE (lib.movePreset (from, id, to));
+    REQUIRE (lib.addPreset (from, "Wave", juce::MemoryBlock ("#zip#w", 6), {}).isNotEmpty());
+    const auto catalog = buildCatalog (lib, {});
+    const auto index = catalog.indexOfId ("bank:" + id);
+    REQUIRE (index >= 0);
+    REQUIRE (catalog.indexOfId (legacy) == index);
+    REQUIRE (catalog.entries[(size_t) index].editable);
 }

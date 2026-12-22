@@ -3,6 +3,8 @@
 
 namespace shapershell
 {
+    bool sameSound (const juce::MemoryBlock&, const juce::MemoryBlock&);
+
     // The module list ShaperBox's library stores for a preset: ids of modules whose
     // VISIBLE flag is set, "dynamics" named "compressor", "time" first, otherwise in
     // state order. Empty if the blob is not a ShaperBox state.

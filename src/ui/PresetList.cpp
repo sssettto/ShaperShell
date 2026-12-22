@@ -21,8 +21,11 @@ const CatalogEntry* PresetList::entry (int row) const
 
 int PresetList::rowOfId (const juce::String& id) const
 {
+    if (catalog == nullptr) return -1;
+    const auto index = catalog->indexOfId (id);
+    const auto canonical = index >= 0 ? catalog->entries[(size_t) index].id : id;
     for (int i = 0; i < numRows(); ++i)
-        if (entry (i)->id == id) return i;
+        if (entry (i)->id == canonical) return i;
     return -1;
 }
 
@@ -34,10 +37,10 @@ void PresetList::paint (juce::Graphics& g)
         g.setColour (p.textFaint);
         g.setFont (juce::FontOptions (12.0f));
         g.drawText (empty, getLocalBounds().reduced (10, 0).removeFromTop (kRowHeight), juce::Justification::centredLeft);
-        return;
     }
     const auto clip = g.getClipBounds();
-    const auto current = currentId ? currentId() : juce::String();
+    auto current = currentId ? currentId() : juce::String();
+    if (auto index = catalog->indexOfId (current); index >= 0) current = catalog->entries[(size_t) index].id;
     const int first = juce::jmax (0, clip.getY() / kRowHeight);
     const int last = juce::jmin (numRows() - 1, clip.getBottom() / kRowHeight);
     for (int row = first; row <= last; ++row)
@@ -53,7 +56,7 @@ void PresetList::paint (juce::Graphics& g)
         }
         auto content = r.reduced (10, 0);
         auto heart = heartArea (row);
-        content.setRight (heart.getX());
+        content.setRight (menuArea (row).getX());
 
         // module dots
         auto dots = content.removeFromLeft (juce::jmin (6, e->modules.size()) * 9 + 4);
@@ -80,14 +83,82 @@ void PresetList::paint (juce::Graphics& g)
         auto hp = heartPath (heart.toFloat().withSizeKeepingCentre (12.0f, 11.0f));
         if (fav) { g.setColour (p.accent); g.fillPath (hp); }
         else if (row == hover || isCurrent) { g.setColour (p.textDim); g.strokePath (hp, juce::PathStrokeType (1.2f)); }
+        if (row == hover || isCurrent)
+        {
+            g.setColour (p.textDim);
+            g.drawText (juce::String::fromUTF8 ("⋯"), menuArea (row), juce::Justification::centred);
+        }
     }
+    if (insertion >= 0)
+    {
+        g.setColour (p.accent);
+        g.fillRect (4, insertion * kRowHeight, juce::jmax (0, getWidth() - 8), 2);
+    }
+}
+
+void PresetList::mouseDown (const juce::MouseEvent& e)
+{
+    dragged = false;
+    pressedPreset.clear();
+    const int row = e.y / kRowHeight;
+    if (e.y >= 0 && row < numRows() && e.mods.isLeftButtonDown() && ! e.mods.isPopupMenu()
+        && ! heartArea (row).contains (e.getPosition()) && ! menuArea (row).contains (e.getPosition()))
+        pressedPreset = entry (row)->id;
+}
+
+void PresetList::mouseDrag (const juce::MouseEvent& e)
+{
+    if (dragged)
+    {
+        if (auto* viewport = findParentComponentOfClass<juce::Viewport>())
+        {
+            const auto point = viewport->getLocalPoint (this, e.getPosition());
+            viewport->autoScroll (point.x, point.y, 28, 12);
+        }
+        return;
+    }
+    if (pressedPreset.isEmpty() || e.getDistanceFromDragStart() < 6) return;
+    const int row = rowOfId (pressedPreset);
+    auto* container = juce::DragAndDropContainer::findParentDragContainerFor (this);
+    if (row < 0 || container == nullptr) return;
+    dragged = true;
+    container->startDragging ("preset:" + pressedPreset, this, juce::ScaledImage (createComponentSnapshot (rowBounds (row))),
+                              false, nullptr, &e.source);
+}
+
+bool PresetList::isInterestedInDragSource (const SourceDetails& d)
+{
+    return canDrop && d.sourceComponent == this && d.description.toString().startsWith ("preset:");
+}
+
+void PresetList::itemDragMove (const SourceDetails& d)
+{
+    insertion = insertIndexAt (d.localPosition.y);
+    repaint();
+}
+
+void PresetList::itemDragExit (const SourceDetails&)
+{
+    insertion = -1;
+    repaint();
+}
+
+void PresetList::itemDropped (const SourceDetails& d)
+{
+    itemDragExit (d);
+    if (isInterestedInDragSource (d) && onDrop)
+        onDrop (d.description.toString().substring (7), insertIndexAt (d.localPosition.y));
 }
 
 void PresetList::mouseUp (const juce::MouseEvent& e)
 {
     const int row = e.y / kRowHeight;
-    if (row < 0 || row >= numRows() || e.mods.isPopupMenu()) return;
-    if (heartArea (row).contains (e.getPosition())) { if (onToggleFavourite) onToggleFavourite (row); }
+    if (dragged || e.mouseWasDraggedSinceMouseDown() || e.y < 0 || row >= numRows()) return;
+    if (e.mods.isPopupMenu() || menuArea (row).contains (e.getPosition()))
+    {
+        if (onMenu) onMenu (row);
+    }
+    else if (heartArea (row).contains (e.getPosition())) { if (onToggleFavourite) onToggleFavourite (row); }
     else if (onLoad) onLoad (row);
     repaint (rowBounds (row));
 }

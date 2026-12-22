@@ -72,3 +72,17 @@ TEST_CASE("a damaged list file is treated as empty")
     lists.setFavourite ("ok", true);
     REQUIRE (UserLists (t.dir).favourites() == juce::StringArray { "ok" });
 }
+
+TEST_CASE ("legacy favourites and recents are rekeyed without losing order")
+{
+    testutil::TempDir temp;
+    UserLists lists (temp.dir);
+    lists.setFavourite ("old-a", true);
+    lists.setFavourite ("sb:other", true);
+    lists.noteLoaded ("old-a");
+    lists.noteLoaded ("old-b");
+    lists.rekey ({ { "old-a", "bank:one" }, { "old-b", "bank:two" } });
+    UserLists reopened (temp.dir);
+    REQUIRE (reopened.favourites() == juce::StringArray { "bank:one", "sb:other" });
+    REQUIRE (reopened.recent() == juce::StringArray { "bank:two", "bank:one" });
+}

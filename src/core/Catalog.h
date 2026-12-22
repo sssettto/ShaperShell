@@ -8,11 +8,13 @@ namespace shapershell
     // Everything the browser lists: ShaperShell's banks plus ShaperBox's own library.
     struct CatalogEntry
     {
-        juce::String key;       // favourites/recents key: md5 of the state (banks), "sb:<hash>" (ShaperBox)
-        juce::String id;        // preset id saved with the project: "bank:<bank id>/<file>" or "sb:<hash>"
+        juce::String key;       // bank:<uuid> or sb:<hash>
+        juce::String id;        // stable preset id saved with the project
         juce::String name, origin;   // origin: bank name, "Category / Sub", "Community", "Your presets"
         juce::StringArray modules;
         juce::File file;        // the raw "#zip#" state
+        juce::String presetId, bankId;
+        bool editable = false, inBank = false;
     };
 
     struct CatalogGroup
@@ -36,6 +38,8 @@ namespace shapershell
         CatalogGroup community, mine;
         std::map<juce::String, int> byKey;
 
+        std::map<juce::String, juce::String> aliases;
+        int indexOfId (const juce::String&) const;
         int indexOfKey (const juce::String& key) const;
         std::vector<int> search (const juce::String& text) const;   // name contains text, any case
     };

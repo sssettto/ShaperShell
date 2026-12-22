@@ -3,6 +3,7 @@
 #include "ProxyParameter.h"
 #include "core/ShaperShellState.h"
 #include "core/UserLists.h"
+#include "core/StateInfo.h"
 
 namespace shapershell
 {
@@ -140,27 +141,82 @@ void PluginProcessor::setStateInformation (const void* data, int size)
     {
         const juce::ScopedLock sl (shellLock);
         shell = block.isObject() ? block : juce::var (new juce::DynamicObject());
+        baseline.reset();
+        needsBaseline = true;
+        ++revision;
     }
     sb.setState (sbState);
     triggerAsyncUpdate();
 }
 
-bool PluginProcessor::loadPreset (const juce::MemoryBlock& blob, const juce::String& id, const juce::String& name)
+bool PluginProcessor::loadPreset (const juce::MemoryBlock& blob, const juce::String& id,
+                                  const juce::String& name, const juce::MemoryBlock* reference)
 {
     if (! sb.setPresetBlob (blob)) return false;
+    adoptSavedPreset (id, name, reference != nullptr ? *reference : currentState());
+    for (auto* p : getParameters())
+        if (auto* proxy = dynamic_cast<ProxyParameter*> (p)) proxy->reportIfChanged();
+    return true;
+}
+
+juce::MemoryBlock PluginProcessor::currentState()
+{
+    return sb.isLoaded() ? host::unwrapFromShaperBox (sb.getState(), sb.format()) : juce::MemoryBlock();
+}
+
+juce::MemoryBlock PluginProcessor::presetBaseline() const
+{
+    const juce::ScopedLock lock (shellLock);
+    return baseline;
+}
+
+bool PluginProcessor::isEdited()
+{
+    if (currentPresetId().startsWith ("new:")) return true;
+    const auto reference = presetBaseline();
+    if (reference.isEmpty()) return false;
+    const auto state = currentState();
+    return ! state.isEmpty() && state != reference && ! sameSound (state, reference);
+}
+
+bool PluginProcessor::startNewPreset (const juce::String& bank, const juce::MemoryBlock& state)
+{
+    return loadPreset (state, "new:" + bank, "New preset");
+}
+
+bool PluginProcessor::awaitingBaseline() const
+{
+    const juce::ScopedLock lock (shellLock);
+    return needsBaseline;
+}
+
+void PluginProcessor::restoreBaseline (const juce::MemoryBlock& state)
+{
+    if (state.isEmpty()) return;
+    const juce::ScopedLock lock (shellLock);
+    if (needsBaseline)
     {
-        const juce::ScopedLock sl (shellLock);
+        baseline = state;
+        needsBaseline = false;
+    }
+}
+
+void PluginProcessor::adoptSavedPreset (const juce::String& id, const juce::String& name,
+                                       const juce::MemoryBlock& state)
+{
+    {
+        const juce::ScopedLock lock (shellLock);
         if (auto* o = shell.getDynamicObject())
         {
             o->setProperty ("presetId", id);
             o->setProperty ("presetName", name);
         }
+        baseline = state;
+        needsBaseline = false;
+        ++revision;
     }
-    for (auto* p : getParameters())
-        if (auto* proxy = dynamic_cast<ProxyParameter*> (p)) proxy->reportIfChanged();
     updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
     triggerAsyncUpdate();
-    return true;
 }
 
 juce::String PluginProcessor::currentPresetId() const { return getShellSetting ("presetId").toString(); }

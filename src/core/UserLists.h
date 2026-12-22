@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_core/juce_core.h>
 #include <set>
+#include <map>
 
 namespace shapershell
 {
@@ -21,6 +22,7 @@ namespace shapershell
         void noteLoaded (const juce::String& key);       // newest first, no duplicates, max 50
         juce::StringArray recent() const;
 
+        void rekey (const std::map<juce::String, juce::String>&);
         static juce::StringArray existing (const juce::StringArray& keys, const std::set<juce::String>& known);
 
     private:

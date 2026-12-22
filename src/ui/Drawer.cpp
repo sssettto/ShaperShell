@@ -71,6 +71,22 @@ void Drawer::paint (juce::Graphics& g)
     g.setColour (p.accent.withAlpha (edgeHot || logic.isOpen() ? 0.9f : 0.6f));
     g.fillRect (line);
 
+    const auto handle = handleArea();
+    const int top = (getHeight() - 80) / 2;
+    for (auto part : { HandlePart::Previous, HandlePart::Next })
+    {
+        const bool previous = part == HandlePart::Previous;
+        const float y = (float) (previous ? top - 11 : top + 91);
+        const float x = (float) handle.getCentreX();
+        const float direction = previous ? -1.0f : 1.0f;
+        juce::Path arrow;
+        arrow.startNewSubPath (x - 3, y - 2 * direction);
+        arrow.lineTo (x, y + 2 * direction);
+        arrow.lineTo (x + 3, y - 2 * direction);
+        g.setColour (hoverPart == part ? p.accent : p.text);
+        g.strokePath (arrow, juce::PathStrokeType (1.5f));
+    }
+
     // the pull tab, halfway down, with a chevron pointing the way the drawer will move
     auto tab = handleArea().withSizeKeepingCentre (DrawerLogic::kHandle, 80).toFloat();
     g.setColour (edgeHot ? p.accent.brighter (0.25f) : p.accent);
@@ -86,10 +102,28 @@ void Drawer::paint (juce::Graphics& g)
     g.strokePath (chevron, juce::PathStrokeType (1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
 
+juce::String Drawer::getTooltip()
+{
+    const auto p = getMouseXYRelative();
+    if (! handleArea().contains (p)) return {};
+    switch (DrawerLogic::handlePartAt (p.y, getHeight()))
+    {
+        case HandlePart::Previous: return "Previous preset";
+        case HandlePart::Next: return "Next preset";
+        case HandlePart::Tab:
+        case HandlePart::None: return browser->currentDescription();
+    }
+    return {};
+}
+
 void Drawer::mouseUp (const juce::MouseEvent& e)
 {
-    if (handleArea().contains (e.getPosition()))   // a click on the handle opens or closes it at once
-        logic.isOpen() ? logic.close() : logic.open();
+    if (! handleArea().contains (e.getPosition()) || e.mouseWasDraggedSinceMouseDown()
+        || ! e.mods.isLeftButtonDown()) return;
+    const auto part = DrawerLogic::handlePartAt (e.y, getHeight());
+    if (part == HandlePart::Previous) browser->step (-1);
+    else if (part == HandlePart::Next) browser->step (1);
+    else logic.isOpen() ? logic.close() : logic.open();
 }
 
 void Drawer::timerCallback()
@@ -105,7 +139,19 @@ void Drawer::timerCallback()
                   host::anyMouseButtonDown(), browser->isBusy(), browser->isTyping());
 
     const bool hot = mouse.x >= 0 && mouse.x < DrawerLogic::kHandle && mouse.y >= 0 && mouse.y < window.getHeight();
-    if (hot != edgeHot) { edgeHot = hot; repaint (handleArea()); }
+    const auto local = getMouseXYRelative();
+    const auto part = handleArea().contains (local) ? DrawerLogic::handlePartAt (local.y, getHeight()) : HandlePart::None;
+    if (hot != edgeHot || part != hoverPart)
+    {
+        edgeHot = hot;
+        hoverPart = part;
+        repaint (handleArea());
+    }
+    if (logic.isOpen() != wasOpen)
+    {
+        browser->setDrawerOpen (logic.isOpen());
+        wasOpen = logic.isOpen();
+    }
 
     const float target = logic.isOpen() ? 1.0f : 0.0f;
     if (std::abs (target - amount) > 0.001f)

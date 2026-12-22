@@ -84,7 +84,7 @@ TEST_CASE("imported presets hold exactly the extracted state and its modules")
         REQUIRE (p.file.loadFileAsData (stored));
         REQUIRE (stored.getSize() > 6);
         REQUIRE (std::memcmp (stored.getData(), "#zip#\0", 6) == 0);
-        REQUIRE (p.key == testutil::md5 (stored));
+        REQUIRE (p.legacyKey == testutil::md5 (stored));
         REQUIRE_FALSE (p.modules.isEmpty());
         REQUIRE (p.modules == visibleModules (stored));
         if (p.modules.contains ("time")) REQUIRE (p.modules[0] == "time");
@@ -108,7 +108,7 @@ TEST_CASE("a preset that is also in another bank is still imported")
     auto lib = makeLib (t.dir.getChildFile ("lib"));
     auto other = lib.createBank ("Other", {});
     auto blob = extractState (fixtureFile ("GOXAN-#DEEPINURMOM.fst"));
-    REQUIRE (lib.addPreset (other, "Deep", *blob, { "time" }));
+    REQUIRE (lib.addPreset (other, "Deep", *blob, { "time" }).isNotEmpty());
     auto r = importFolder (src, "GOXAN", lib);
     REQUIRE (r.imported == 3);
     REQUIRE (r.duplicates.size() == 1);
