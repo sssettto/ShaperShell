@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include "ui/BrowserPanel.h"
 #include "plugin/PluginProcessor.h"
 #include "core/ShaperShellState.h"
 #include "core/StateExtract.h"
@@ -161,4 +162,124 @@ TEST_CASE ("loaded sounds, a changed master mix and new presets report edit stat
     REQUIRE (p.startNewPreset ("Demo", state));
     REQUIRE (p.isEdited());
     REQUIRE (p.currentPresetId() == "new:Demo");
+}
+
+TEST_CASE ("Random stays under the pointer across repeated auditions in a large library", "[shaperbox]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    testutil::TempDir temp;
+    const auto bank = temp.dir.getChildFile ("Banks/Studio");
+    REQUIRE (bank.createDirectory().wasOk());
+    // Give each row its own identity but share one valid sound to keep the fixture small.
+    REQUIRE (testutil::fixtures().getChildFile ("state.dat").copyFileTo (bank.getChildFile ("sound.sbstate")));
+    juce::String json ("{\"imported\":\"2025-01-01T12:00:00Z\",\"presets\":[");
+    for (int i = 1; i <= 8192; ++i)
+    {
+        if (i > 1) json << ",";
+        json << "{\"id\":\"" << i << "\",\"name\":\"Sound " << i << "\",\"file\":\"sound.sbstate\"}";
+    }
+    REQUIRE (bank.getChildFile ("bank.json").replaceWithText (json + "]}"));
+
+    PluginProcessor proc (realLoader (temp.dir));
+    REQUIRE (proc.loadError().isEmpty());
+    ui::BrowserPanel panel (proc, temp.dir, false);
+    panel.setSize (300, 540);
+    panel.setVisible (true);
+    proc.onPresetChanged = [&panel] { panel.presetChanged(); };
+    auto* loop = juce::MessageManager::getInstance();
+    auto* list = dynamic_cast<ui::PresetList*> (panel.getComponentAt (60, 420));
+    for (int i = 0; i < 200 && (list == nullptr || list->numRows() == 0); ++i)
+    {
+        loop->runDispatchLoopUntil (25);
+        list = dynamic_cast<ui::PresetList*> (panel.getComponentAt (60, 420));
+    }
+    REQUIRE (list != nullptr);
+    REQUIRE (list->numRows() == 8192);
+    auto* view = list->findParentComponentOfClass<juce::Viewport>();
+    REQUIRE (view != nullptr);
+    juce::Button* dice = nullptr;
+    for (auto* child : panel.getChildren())
+        if (child->getName() == "Random preset from this list") dice = dynamic_cast<juce::Button*> (child);
+    REQUIRE (dice != nullptr);
+    const auto pointer = panel.getLocalArea (dice, dice->getLocalBounds()).getCentre();
+    panel.setDrawerOpen (true);
+    auto* back = dynamic_cast<juce::Button*> (panel.getComponentAt (pointer.translated (-26, 0)));
+    auto* forward = dynamic_cast<juce::Button*> (panel.getComponentAt (pointer.translated (26, 0)));
+    REQUIRE (back != nullptr);
+    REQUIRE (forward != nullptr);
+    REQUIRE_FALSE (back->isEnabled());
+    REQUIRE_FALSE (forward->isEnabled());
+    juce::StringArray order;
+    std::set<juce::String> heard;
+    for (int i = 0; i < 5; ++i)
+    {
+        REQUIRE (panel.getComponentAt (pointer) == dice);
+        const auto start = view->getViewPosition();
+        dice->onClick();
+        REQUIRE (view->getViewPosition() == start);
+        loop->runDispatchLoopUntil (50);
+        REQUIRE (view->getViewPosition() == start);
+        order.add (proc.currentPresetId());
+        REQUIRE (heard.insert (proc.currentPresetId()).second);
+        REQUIRE (list->rowOfId (proc.currentPresetId()) >= 0);
+        REQUIRE (panel.getComponentAt (pointer) == dice);
+    }
+    panel.setDrawerOpen (false);
+    panel.setDrawerOpen (true);
+    REQUIRE (view->getViewPositionY() == 0);
+    view->setViewPosition (0, 120000);
+    for (int i = 3; i >= 0; --i)
+    {
+        REQUIRE (back->isEnabled());
+        back->onClick();
+        REQUIRE (proc.currentPresetId() == order[i]);
+    }
+    REQUIRE_FALSE (back->isEnabled());
+    REQUIRE (forward->isEnabled());
+    forward->onClick();
+    loop->runDispatchLoopUntil (50);
+    REQUIRE (proc.currentPresetId() == order[1]);
+    REQUIRE (view->getViewPositionY() == 120000);
+    REQUIRE (panel.getComponentAt (pointer) == dice);
+    dice->onClick();
+    loop->runDispatchLoopUntil (50);
+    REQUIRE (view->getViewPositionY() == 120000);
+    REQUIRE_FALSE (forward->isEnabled());
+    auto* heart = dynamic_cast<juce::Button*> (panel.getComponentAt (280, 490));
+    REQUIRE (heart != nullptr);
+    REQUIRE (heart->isEnabled());
+    const auto picked = proc.currentPresetId();
+    const auto row = list->rowOfId (picked);
+    const auto key = list->entry (row)->key;
+    heart->onClick();
+    loop->runDispatchLoopUntil (50);
+    REQUIRE (heart->getToggleState());
+    REQUIRE (list->isFavourite (key));
+    REQUIRE (proc.currentPresetId() == picked);
+    REQUIRE (view->getViewPositionY() == 120000);
+    REQUIRE (back->isEnabled());
+    back->onClick();
+    REQUIRE_FALSE (heart->getToggleState());
+    REQUIRE (proc.currentPresetId() == order[1]);
+    forward->onClick();
+    REQUIRE (heart->getToggleState());
+    list->onToggleFavourite (row);
+    REQUIRE_FALSE (heart->getToggleState());
+    REQUIRE_FALSE (list->isFavourite (key));
+    REQUIRE (view->getViewPositionY() == 120000);
+    auto* current = dynamic_cast<juce::Button*> (panel.getComponentAt (160, 490));
+    REQUIRE (current != nullptr);
+    REQUIRE (current->getButtonText().contains (proc.currentPresetName()));
+    current->onClick();
+    const auto visible = [&]
+    {
+        const auto row = list->rowOfId (proc.currentPresetId());
+        return view->getViewArea().contains (list->rowBounds (row).translated (0, list->getY()));
+    };
+    REQUIRE (visible());
+    view->setViewPosition (0, 0);
+    panel.step (list->rowOfId (proc.currentPresetId()) == 8191 ? -1 : 1);
+    REQUIRE (visible());
+    REQUIRE_FALSE (back->isEnabled());
+    proc.onPresetChanged = nullptr;
 }

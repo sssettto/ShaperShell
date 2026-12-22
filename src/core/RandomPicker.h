@@ -1,17 +1,22 @@
 #pragma once
 #include <juce_core/juce_core.h>
+#include <set>
 
 namespace shapershell
 {
-    // Picks a random preset from a list, avoiding the last min(10, size-1) keys it picked.
     class RandomPicker
     {
     public:
         explicit RandomPicker (juce::int64 seed = juce::Time::currentTimeMillis());
-        int pick (const juce::StringArray& listedKeys);   // index into listedKeys, -1 if empty
+        void setList (juce::StringArray keys);
+        // Choose a row, then consume it only if the preset actually loaded.
+        int choose (const juce::String& current = {});
+        void accept (int row);
 
     private:
         juce::Random rng;
-        juce::StringArray history;   // most recent last
+        juce::StringArray keys, recent;
+        std::set<juce::String> heard;
+        std::vector<int> uniqueRows, remaining;
     };
 }

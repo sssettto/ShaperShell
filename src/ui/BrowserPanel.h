@@ -46,8 +46,11 @@ namespace ui
         void presetChanged();   // the processor loaded or restored a preset
 
         void paint (juce::Graphics&) override;
+        void paintOverChildren (juce::Graphics&) override;
         void resized() override;
         bool keyPressed (const juce::KeyPress&) override;
+        void mouseDown (const juce::MouseEvent&) override;
+        void focusOfChildComponentChanged (FocusChangeType) override;
 
         bool isInterestedInFileDrag (const juce::StringArray&) override;
         void filesDropped (const juce::StringArray&, int, int) override;
@@ -72,9 +75,12 @@ namespace ui
         void restoreSection (const juce::String&);
 
         // actions
-        void load (int row, bool focusList = true);
+        enum class LoadSource { Row, Step, Random, History };
+        void load (int row, LoadSource, int historyIndex = -1);
+        int historyTarget (int direction) const;
+        void revisit (int direction);
         void pickRandom();
-        void toggleFavourite (int row);
+        void toggleFavourite (const CatalogEntry*);
         void chooseImportFolder();
         void startImport (const juce::File& folder);
         void bankMenu (int bankIndex);
@@ -115,6 +121,9 @@ namespace ui
         ShellSettings shellSettings;
         bool settingsShown = false;
         RandomPicker picker;
+        juce::StringArray auditions;
+        int auditionIndex = -1;
+        std::optional<unsigned> randomRevision;
         SbIndex sbIndex;                       // background thread only
         bool migrationChecked = false;         // background thread only
         juce::ThreadPool pool { juce::ThreadPoolOptions{}.withNumberOfThreads (1) };
@@ -126,14 +135,18 @@ namespace ui
 
         juce::TextEditor search;
         IconButton refreshButton { "Refresh", IconButton::Icon::Refresh },
-                   collapseButton { "Close the browser", IconButton::Icon::Collapse },
+                   collapseButton { "Close the browser", IconButton::Icon::Close },
+                   bankActions { "Bank actions", IconButton::Icon::More },
+                   backRandom { "Previous random audition", IconButton::Icon::Back },
+                   forwardRandom { "Next random audition", IconButton::Icon::Forward },
+                   favouriteButton { "Favourite current preset", IconButton::Icon::Heart },
                    randomButton { "Random preset from this list", IconButton::Icon::Dice },
                    gearButton { "Settings", IconButton::Icon::Gear },
                    prevButton { "Previous preset", IconButton::Icon::Previous },
                    nextButton { "Next preset", IconButton::Icon::Next };
-        juce::TextButton importButton { "Import" }, saveButton { "Save" }, saveAsButton { juce::String::fromUTF8 ("Save as…") },
+        juce::TextButton saveButton { "Save" }, saveAsButton { juce::String::fromUTF8 ("Save as…") },
                          revertButton { "Revert" }, undoButton { "Undo" },
-                         newPresetButton { "+ New preset" }, bankActions { juce::String::fromUTF8 ("⋯") };
+                         newPresetButton { "+ New preset" };
         juce::Label undoLabel;
         juce::Viewport viewport;
         juce::Component settingsPage;
@@ -141,7 +154,19 @@ namespace ui
         juce::TextButton backButton { "Back to presets" };
         juce::Component content;
         SectionView quick, banks, shaperBox, subs;
-        juce::Label listTitle, currentLabel;
+        juce::TextButton importButton { "Import folder" }, newBankButton { "+ New bank" };
+        struct CollectionHeading : juce::Component
+        {
+            void setHeading (juce::String, juce::String);
+            void paint (juce::Graphics&) override;
+            juce::String title, count;
+        };
+        CollectionHeading listTitle;
+        struct CurrentPresetButton : juce::TextButton
+        {
+            void paintButton (juce::Graphics&, bool over, bool down) override;
+        };
+        CurrentPresetButton currentButton;
         PresetList list;
         std::unique_ptr<juce::FileChooser> chooser;
 

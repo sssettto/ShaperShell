@@ -3,6 +3,7 @@
 #include "host/StateWrap.h"
 #include "plugin/PluginProcessor.h"
 #include "ui/BrowserPanel.h"
+#include "ui/ImportDialog.h"
 #include "plugin/PluginEditor.h"
 #include "ui/Drawer.h"
 #include "host/NativeOverlay.h"
@@ -411,6 +412,313 @@ static int makePresets (const juce::StringArray& a)
     return xml != nullptr && preset.getSize() > 0 ? 0 : 1;
 }
 
+static int saveSnapshot (juce::Component& shot, const juce::String& path)
+{
+    const float scale = juce::SystemStats::getEnvironmentVariable ("SHAPERSHELL_SNAPSHOT_SCALE", "2").getFloatValue();
+    if (! (scale > 0 && scale <= 4)) return 2;
+    auto img = shot.createComponentSnapshot (shot.getLocalBounds(), true, scale);
+    juce::FileOutputStream out (fileArg (path));
+    out.setPosition (0); out.truncate();
+    juce::PNGImageFormat png;
+    return png.writeImageToStream (img, out) ? 0 : 1;
+}
+
+// Drive JUCE handlers without moving the desktop pointer, loading sounds or committing drops.
+static int saveBrowserStates (shapershell::ui::BrowserPanel& panel, const juce::String& path)
+{
+    using namespace shapershell::ui;
+    if (saveSnapshot (panel, path) != 0) return 1;
+    if (juce::SystemStats::getEnvironmentVariable ("SHAPERSHELL_SNAPSHOT_STATES", {}) != "1") return 0;
+    auto* chips = dynamic_cast<SectionView*> (panel.getComponentAt (35, 72));
+    if (chips == nullptr) return 2;
+    auto snap = [&] (const juce::String& suffix)
+    {
+        return saveSnapshot (panel, fileArg (path).getSiblingFile (fileArg (path).getFileNameWithoutExtension()
+                             + "-" + suffix + ".png").getFullPathName()) == 0;
+    };
+    auto event = [] (juce::Component& c, int x, int y)
+    {
+        juce::Point<float> pt ((float) x, (float) y);
+        return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), pt,
+                                 juce::ModifierKeys::leftButtonModifier, 1, 0, 0, 0, 0,
+                                 &c, &c, {}, pt, {}, 1, false);
+    };
+    auto* refresh = dynamic_cast<IconButton*> (panel.getComponentAt (panel.getWidth() - 95, 25));
+    if (refresh == nullptr) return 2;
+    refresh->setState (juce::Button::buttonOver);
+    if (! snap ("tool-hover")) return 1;
+    refresh->setState (juce::Button::buttonDown);
+    if (! snap ("tool-down")) return 1;
+    refresh->setState (juce::Button::buttonNormal);
+    refresh->setEnabled (false);
+    if (! snap ("tool-disabled")) return 1;
+    refresh->setEnabled (true);
+    const auto chip = event (*chips, 24, 15);
+    chips->mouseMove (chip);
+    if (! snap ("hover")) return 1;
+    chips->mouseDown (chip);
+    if (! snap ("pressed")) return 1;
+    chips->mouseUp (event (*chips, -1, -1));
+    panel.fileDragEnter ({}, 0, 0);
+    if (! snap ("folder")) return 1;
+    panel.fileDragExit ({});
+
+    auto* list = dynamic_cast<PresetList*> (panel.getComponentAt (52, panel.getHeight() - 90));
+    if (list == nullptr || list->numRows() < 3) return 2;
+    const auto row = event (*list, 30, PresetList::kRowHeight / 2);
+    list->mouseMove (row);
+    if (! snap ("row")) return 1;
+    list->mouseDown (row);
+    if (! snap ("down")) return 1;
+    list->mouseUp (event (*list, -1, 0));
+    const auto current = list->currentId;
+    list->currentId = [id = list->entry (0)->id] { return id; };
+    const auto heart = event (*list, 15, PresetList::kRowHeight + 12);
+    list->mouseMove (heart);
+    if (! snap ("heart")) return 1;
+    list->mouseExit (heart);
+    list->currentId = current;
+    if (list->canDrop)
+    {
+        auto* banks = dynamic_cast<SectionView*> (panel.getComponentAt (35, 130));
+        if (banks == nullptr) return 2;
+        juce::DragAndDropTarget::SourceDetails overBank ("preset:" + list->entry (0)->id, list, { 25, 38 });
+        banks->itemDragMove (overBank);
+        if (! snap ("bank-drop")) return 1;
+        banks->itemDragExit (overBank);
+        juce::DragAndDropTarget::SourceDetails drag ("preset:" + list->entry (0)->id, list, { 25, 2 * PresetList::kRowHeight });
+        list->itemDragMove (drag);
+        if (! snap ("insert")) return 1;
+        list->itemDragExit (drag);
+    }
+    if (! snap ("restored")) return 1;
+    auto* view = list->findParentComponentOfClass<juce::Viewport>();
+    if (view == nullptr || chips->findParentComponentOfClass<juce::Viewport>() != view) return 2;
+    const auto start = view->getViewPosition();
+    view->setViewPosition (0, list->getY() + 6 * PresetList::kRowHeight);
+    if (! snap ("scroll")) return 1;
+    view->setViewPosition (start);
+    return 0;
+}
+
+// Exercise JUCE's normal input routing without moving the desktop pointer.
+static bool checkDrawerFocus (shapershell::ui::Drawer& drawer, const juce::String& path)
+{
+    auto& panel = drawer.panel();
+    auto* peer = drawer.getPeer();
+    auto* importButton = dynamic_cast<juce::TextButton*> (panel.getComponentAt (150, 112));
+    if (peer == nullptr || importButton == nullptr || importButton->getButtonText() != "Import folder") return false;
+    auto snap = [&] (const juce::String& suffix)
+    {
+        const auto file = fileArg (path);
+        return saveSnapshot (drawer, file.getSiblingFile (file.getFileNameWithoutExtension() + suffix + ".png").getFullPathName()) == 0;
+    };
+    const auto clickChip = [&] (juce::Point<float> position)
+    {
+        const auto pt = drawer.getLocalPoint (&panel, position);
+        for (auto flags : { 0, (int) juce::ModifierKeys::leftButtonModifier, 0 })
+            peer->handleMouseEvent (juce::MouseInputSource::InputSourceType::mouse, pt,
+                                    juce::ModifierKeys (flags), 0, 0, juce::Time::currentTimeMillis());
+    };
+    const auto tab = [&] (bool reverse)
+    {
+        peer->handleKeyPress (juce::KeyPress (juce::KeyPress::tabKey,
+                              juce::ModifierKeys (reverse ? (int) juce::ModifierKeys::shiftModifier : 0), 0));
+    };
+    const auto& theme = dynamic_cast<const shapershell::ui::ShellLookAndFeel&> (panel.getLookAndFeel());
+    peer->grabFocus();
+    clickChip ({ 36, 137 });
+    if (! snap ("-mouse") || ! panel.hasKeyboardFocus (false)) return false;
+    for (int i = 0; i < 24 && ! importButton->hasKeyboardFocus (false); ++i) tab (false);
+    if (! snap ("-tab") || ! theme.showsFocus (*importButton)) return false;
+    tab (false);
+    if (importButton->hasKeyboardFocus (false)) return false;
+    tab (true);
+    if (! theme.showsFocus (*importButton)) return false;
+    clickChip ({ 98, 165 });
+    return snap ("-mouse-again") && panel.hasKeyboardFocus (false) && ! theme.showsFocus (*importButton);
+}
+
+// Exercise the real modal helpers with inert callbacks, never changing the library.
+static bool checkDialogs (shapershell::ui::Drawer& drawer, const juce::String& path)
+{
+    using namespace shapershell::ui;
+    auto& parent = drawer.panel();
+    const auto file = fileArg (path);
+    auto capture = [&] (const juce::String& suffix, int key)
+    {
+        auto* loop = juce::MessageManager::getInstance();
+        loop->runDispatchLoopUntil (100);
+        auto* dialog = dynamic_cast<juce::AlertWindow*> (juce::Component::getCurrentlyModalComponent());
+        if (dialog == nullptr) return false;
+        auto output = file.getSiblingFile (file.getFileNameWithoutExtension() + "-" + suffix + ".png");
+        const auto ok = saveSnapshot (*dialog, output.getFullPathName()) == 0;
+        if (suffix == "new")
+        {
+            dialog->getPeer()->handleKeyPress (juce::KeyPress (juce::KeyPress::tabKey));
+            auto* cancel = dialog->getButton ("Cancel");
+            if (cancel == nullptr || ! cancel->hasKeyboardFocus (false)) return false;
+            if (saveSnapshot (*dialog, output.getSiblingFile (file.getFileNameWithoutExtension() + "-tab.png").getFullPathName()) != 0) return false;
+        }
+        if (suffix == "report")
+        {
+            juce::Viewport* view = nullptr;
+            for (auto* child : dialog->getChildren())
+                if (auto* v = dynamic_cast<juce::Viewport*> (child)) view = v;
+            if (view == nullptr || ! view->isVerticalScrollBarShown()) return false;
+            view->setViewPosition (0, view->getViewedComponent()->getHeight());
+            if (saveSnapshot (*dialog, output.getSiblingFile (file.getFileNameWithoutExtension() + "-end.png").getFullPathName()) != 0) return false;
+        }
+        const bool used = dialog->getPeer()->handleKeyPress (juce::KeyPress (key));
+        for (int i = 0; i < 20 && juce::Component::getCurrentlyModalComponent() != nullptr; ++i)
+            loop->runDispatchLoopUntil (50);
+        loop->runDispatchLoopUntil (100);
+        std::cout << suffix << " handled " << used << " modal " << juce::Component::getNumCurrentlyModalComponents() << std::endl;
+        return ok && juce::Component::getCurrentlyModalComponent() == nullptr;
+    };
+
+    juce::String result;
+    auto record = [&] (juce::String value) { result = value; };
+    askText (parent, "Rename bank", {}, "BIOSPHERE", "Rename", record);
+    if (! capture ("rename", juce::KeyPress::returnKey) || result != "BIOSPHERE") return false;
+    askText (parent, "New bank", "Name for the new bank", "My bank", "Create", record);
+    if (! capture ("new", juce::KeyPress::escapeKey) || result != "BIOSPHERE") return false;
+    askText (parent, "Import bank", "Name for the bank from \"Jasper - BIOSPHERE - SHAPERBOX BANK\":",
+             "BIOSPHERE", "Import", {});
+    if (! capture ("import", juce::KeyPress::escapeKey)) return false;
+    askText (parent, "Save preset", "Preset name", "AZURE", "Save", record);
+    if (! capture ("save", juce::KeyPress::returnKey) || result != "AZURE") return false;
+    confirm (parent, "Move AZURE to the Trash?", "The saved preset goes to the macOS Trash.", "Move to Trash", {});
+    if (! capture ("trash", juce::KeyPress::escapeKey)) return false;
+    shapershell::ImportReport report;
+    report.imported = 50;
+    for (int i = 0; i < 12; ++i)
+        report.notImported.add ("Field recordings/Atmosphere and texture take " + juce::String (i + 1) + ".wav");
+    showMessage (parent, "Bank imported", importSummary ("BIOSPHERE", report));
+    return capture ("report", juce::KeyPress::returnKey);
+}
+
+// Capture only the probe's own window, including the native hosted editor.
+static int captureEditor (shapershell::PluginEditor& editor, const juce::String& path, bool open)
+{
+    juce::DocumentWindow window ("ShaperShell preview", juce::Colours::black, 0);
+    window.setUsingNativeTitleBar (true);
+    window.setContentNonOwned (&editor, true);
+    window.centreWithSize (window.getWidth(), window.getHeight());
+    window.setVisible (true);
+    const bool checkFocus = juce::SystemStats::getEnvironmentVariable ("SHAPERSHELL_SNAPSHOT_FOCUS", {}) == "1";
+    if (checkFocus || juce::SystemStats::getEnvironmentVariable ("SHAPERSHELL_SNAPSHOT_DIALOGS", {}) == "1")
+    {
+        // macOS peers reject pointer events if another window covers the test point.
+        juce::Process::makeForegroundProcess();
+        window.setAlwaysOnTop (true);
+        window.toFront (true);
+    }
+    auto& drawer = editor.getDrawer();
+    auto* loop = juce::MessageManager::getInstance();
+    loop->runDispatchLoopUntil (5000);
+    const auto size = editor.getLocalBounds();
+    using Logic = shapershell::ui::DrawerLogic;
+    const juce::Rectangle<int> expected (Logic::drawerX (drawer.side(), size.getWidth(), open ? 1.0f : 0.0f),
+                                         0, Logic::kWidth + Logic::kHandle, size.getHeight());
+    // Wait for the last animation frame even when the message thread is busy.
+    for (int i = 0; i < 60 && drawer.getBounds() != expected; ++i)
+    {
+        drawer.setOpen (open);
+        loop->runDispatchLoopUntil (40);
+    }
+    loop->runDispatchLoopUntil (100);
+    const bool ready = drawer.getBounds() == expected && size == editor.getLocalBounds();
+    if (ready && open && checkFocus)
+    {
+        if (! checkDrawerFocus (drawer, path)) return 1;
+        drawer.setOpen (true); // Snapshot encoding can outlast the pointer-away delay.
+        loop->runDispatchLoopUntil (60);
+    }
+    if (ready && open && juce::SystemStats::getEnvironmentVariable ("SHAPERSHELL_SNAPSHOT_DIALOGS", {}) == "1")
+    {
+        if (! checkDialogs (drawer, path)) return 1;
+        drawer.setOpen (true);
+        loop->runDispatchLoopUntil (100);
+    }
+    if (ready && open && juce::SystemStats::getEnvironmentVariable ("SHAPERSHELL_SNAPSHOT_TOOLTIPS", {}) == "1")
+    {
+        auto& panel = drawer.panel();
+        juce::TooltipWindow* tip = nullptr;
+        for (auto* child : panel.getChildren())
+            if (auto* t = dynamic_cast<juce::TooltipWindow*> (child)) tip = t;
+        if (tip == nullptr) return 2;
+        const auto file = fileArg (path);
+        const auto capture = [&] (juce::Point<int> point, const juce::String& text, const juce::String& suffix)
+        {
+            tip->displayTip (panel.localPointToGlobal (point), text);
+            const auto out = file.getSiblingFile (file.getFileNameWithoutExtension() + "-" + suffix + ".png");
+            return panel.getLocalBounds().contains (tip->getBounds()) && ! tip->getBounds().contains (point)
+                && saveSnapshot (drawer, out.getFullPathName()) == 0;
+        };
+        auto* refresh = dynamic_cast<juce::TooltipClient*> (panel.getComponentAt (205, 25));
+        if (refresh == nullptr
+            || ! capture ({ 205, 25 }, refresh->getTooltip(), "refresh")
+            || ! capture ({ 282, 412 }, "Preset actions", "actions")
+            || ! capture ({ 35, 708 }, "Midnight Atmosphere - Extended Version [BIOSPHERE]", "long")
+            || ! capture ({ 40, 408 }, juce::String::repeatedString ("BIOSPHERE", 12), "unbroken")) return 1;
+        drawer.setOpen (true);
+        tip->displayTip (panel.localPointToGlobal (juce::Point<int> (205, 25)), refresh->getTooltip());
+        loop->runDispatchLoopUntil (50);
+    }
+    const auto menuKind = juce::SystemStats::getEnvironmentVariable ("SHAPERSHELL_SNAPSHOT_MENU", {});
+    if (ready && open && menuKind.isNotEmpty())
+    {
+        auto& panel = drawer.panel();
+        if (menuKind == "preset" || menuKind == "copy")
+        {
+            auto* list = dynamic_cast<shapershell::ui::PresetList*> (panel.getComponentAt (52, panel.getHeight() - 90));
+            if (list == nullptr || list->numRows() == 0 || ! list->onMenu) return 2;
+            list->onMenu (0);
+        }
+        else if (menuKind == "save")
+        {
+            auto* save = dynamic_cast<juce::TextButton*> (panel.getComponentAt (245, panel.getHeight() - 18));
+            if (save == nullptr || ! save->onClick || ! save->isEnabled()) return 2;
+            save->onClick();
+        }
+        else
+        {
+            auto* banks = dynamic_cast<shapershell::ui::SectionView*> (panel.getComponentAt (35, 130));
+            if (banks == nullptr || banks->getSelected() < 0 || ! banks->onMenu) return 2;
+            banks->onMenu (banks->getSelected());
+        }
+        auto* menu = juce::Component::getCurrentlyModalComponent();
+        if (menu != nullptr && menuKind == "copy")
+        {
+            for (int i = 0; i < 3; ++i) menu->keyPressed (juce::KeyPress (juce::KeyPress::downKey));
+            menu->keyPressed (juce::KeyPress (juce::KeyPress::rightKey));
+            auto* child = juce::Component::getCurrentlyModalComponent();
+            menu = child != menu ? child : nullptr;
+        }
+        const auto result = menu != nullptr ? saveSnapshot (*menu, path) : 1;
+        juce::PopupMenu::dismissAllActiveMenus();
+        loop->runDispatchLoopUntil (100);
+        window.clearContentComponent();
+        return result;
+    }
+    auto native = juce::createSnapshotOfNativeWindow (window.getWindowHandle());
+    std::cout << "Editor " << size.toString() << " drawer " << drawer.getBounds().toString()
+              << " native " << native.getBounds().toString() << std::endl;
+    window.clearContentComponent();
+    if (! ready || ! native.isValid()) return 1;
+    // macOS may return an empty frame while the session is locked.
+    if (native.getPixelAt (native.getWidth() / 2, native.getHeight() / 2).getBrightness() <= 0.0f) return 1;
+    const int scale = juce::SystemStats::getEnvironmentVariable ("SHAPERSHELL_SNAPSHOT_SCALE", "2").getIntValue();
+    if (scale != 1 && scale != 2) return 2;
+    juce::FileOutputStream out (fileArg (path));
+    out.setPosition (0);
+    out.truncate();
+    juce::PNGImageFormat png;
+    return png.writeImageToStream (native.rescaled (size.getWidth() * scale,
+        juce::roundToInt ((double) native.getHeight() * size.getWidth() * scale / native.getWidth())), out) ? 0 : 1;
+}
+
 // sbprobe uisnap <out.png> [width height] [section]: renders ShaperShell's browser off-screen
 // against the real libraries (read-only apart from ShaperShell's own) and saves a PNG.
 static int uiSnap (const juce::StringArray& a)
@@ -424,23 +732,47 @@ static int uiSnap (const juce::StringArray& a)
     if (fixture) o.dataDir = fileArg (a[4]);
     shapershell::PluginProcessor proc (o);
     const auto dataRoot = fixture ? o.dataDir : shapershell::UserLists::defaultRoot();
+    // Optional bank preset for checking the loaded row and the live module editor
+    // without changing the user's recent history.
+    const auto preset = juce::SystemStats::getEnvironmentVariable ("SHAPERSHELL_SNAPSHOT_PRESET", {});
+    if (preset.isNotEmpty())
+    {
+        const auto catalog = shapershell::buildCatalog (shapershell::BankLibrary (dataRoot.getChildFile ("Banks")), {});
+        const auto index = catalog.indexOfId (preset);
+        if (index < 0) return 2;
+        const auto& entry = catalog.entries[(size_t) index];
+        juce::MemoryBlock blob;
+        if (! entry.file.loadFileAsData (blob) || ! proc.loadPreset (blob, entry.id, entry.name)) return 1;
+    }
     // section "settings" shows the settings page; "drawer" renders the whole drawer with its handle
+    const bool open = juce::SystemStats::getEnvironmentVariable ("SHAPERSHELL_SNAPSHOT_CLOSED", {}) != "1";
     const auto section = a.size() > 3 ? a[3] : juce::String();
-    if (section.isNotEmpty() && section != "settings" && section != "drawer") proc.setShellSetting ("lastSection", section);
+    if (section.startsWith ("editor:")) proc.setShellSetting ("lastSection", section.substring (7));
+    else if (section.startsWith ("drawer:")) proc.setShellSetting ("lastSection", section.substring (7));
+    else if (section.isNotEmpty() && section != "settings" && section != "drawer" && section != "editor")
+        proc.setShellSetting ("lastSection", section);
+    if (section == "editor" || section.startsWith ("editor:"))
+    {
+        std::unique_ptr<juce::AudioProcessorEditor> editor (proc.createEditor());
+        if (auto* pe = dynamic_cast<shapershell::PluginEditor*> (editor.get()))
+            return captureEditor (*pe, a[0], open);
+        return 1;
+    }
     juce::Component window;
-    window.setSize (900, a.size() > 2 ? a[2].getIntValue() : 820);
+    window.setSize ((a.size() > 2 ? a[1].getIntValue() : shapershell::ui::DrawerLogic::kWidth) + shapershell::ui::DrawerLogic::kHandle, a.size() > 2 ? a[2].getIntValue() : 793);
     shapershell::ui::Drawer drawer (window, std::make_unique<shapershell::ui::BrowserPanel> (proc, dataRoot, ! fixture));
     auto& panel = drawer.panel();
-    drawer.setSize (shapershell::ui::DrawerLogic::kWidth + shapershell::ui::DrawerLogic::kHandle, window.getHeight());
-    if (section != "drawer") panel.setSize (a.size() > 2 ? a[1].getIntValue() : 300, window.getHeight());
+    drawer.setSize (window.getWidth(), window.getHeight());
+
     if (section == "settings") panel.showSettings (true);
     juce::MessageManager::getInstance()->runDispatchLoopUntil (6000);
-    juce::Component& shot = section == "drawer" ? (juce::Component&) drawer : (juce::Component&) panel;
-    auto img = shot.createComponentSnapshot (shot.getLocalBounds(), true, 2.0f);
-    juce::FileOutputStream out (fileArg (a[0]));
-    out.setPosition (0); out.truncate();
-    juce::PNGImageFormat png;
-    return png.writeImageToStream (img, out) ? 0 : 1;
+    if (section == "drawer" || section.startsWith ("drawer:"))
+    {
+        drawer.setOpen (open);
+        return saveSnapshot (drawer, a[0]);
+    }
+    if (section == "settings") return saveSnapshot (panel, a[0]);
+    return saveBrowserStates (panel, a[0]);
 }
 
 // sbprobe editorwin <seconds> [open]: shows ShaperShell's whole editor (ShaperBox + drawer) in a
@@ -477,11 +809,45 @@ static int editorWin (const juce::StringArray& a)
     return 0;
 }
 
-juce::StringArray commandNames() { return { "list", "getstate", "roundtrip", "statediff", "nulltest", "makepresets", "uisnap", "editorwin" }; }
+// Load the installed wrapper and construct its hosted editor without a DAW.
+static int checkInstalled (const juce::StringArray& args)
+{
+    Format format;
+    if (args.isEmpty() || ! parseFormat (args[0], format)) return 2;
+    juce::OwnedArray<juce::PluginDescription> found;
+    if (format == Format::VST3)
+    {
+        juce::VST3PluginFormat vst;
+        vst.findAllTypesForFile (found, juce::File::getSpecialLocation (juce::File::userHomeDirectory)
+            .getChildFile ("Library/Audio/Plug-Ins/VST3/ShaperShell.vst3").getFullPathName());
+    }
+    else
+    {
+        juce::AudioUnitPluginFormat au;
+        for (const auto& id : au.searchPathsForPlugins ({}, false, false))
+            if (id.contains ("SpSh") && id.contains ("Seto")) au.findAllTypesForFile (found, id);
+    }
+    if (found.size() != 1 || found[0]->name != "ShaperShell") return 1;
+    juce::AudioPluginFormatManager manager;
+    juce::addDefaultFormatsToManager (manager);
+    juce::String error;
+    auto instance = manager.createPluginInstance (*found[0], 44100.0, 512, error);
+    if (! instance) { std::cerr << error << std::endl; return 1; }
+    instance->prepareToPlay (44100.0, 512);
+    std::unique_ptr<juce::AudioProcessorEditor> editor (instance->createEditorAndMakeActive());
+    if (! editor) return 1;
+    std::cout << found[0]->fileOrIdentifier << " editor " << editor->getWidth() << "x" << editor->getHeight() << std::endl;
+    editor.reset();
+    instance->releaseResources();
+    return 0;
+}
+
+juce::StringArray commandNames() { return { "list", "installed", "getstate", "roundtrip", "statediff", "nulltest", "makepresets", "uisnap", "editorwin" }; }
 
 int run (const juce::String& command, const juce::StringArray& args)
 {
     if (command == "list") return list();
+    if (command == "installed") return checkInstalled (args);
     if (command == "getstate") return getState (args);
     if (command == "roundtrip") return roundTrip (args);
     if (command == "statediff") return stateDiff (args);

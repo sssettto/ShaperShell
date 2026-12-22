@@ -14,13 +14,16 @@ namespace shapershell::ui
     public:
         static constexpr int kHandle = 16, kWidth = 300;
 
+        static constexpr int kTabHeight = 80, kStepHeight = 22;
+        static int tabTop (int height) { return (height - kTabHeight) / 2; }
+
         static HandlePart handlePartAt (int y, int height)
         {
             if (y < 0 || y >= height) return HandlePart::None;
-            const int top = (height - 80) / 2;
-            if (y >= top && y < top + 80) return HandlePart::Tab;
-            if (y >= top - 22 && y < top) return HandlePart::Previous;
-            if (y >= top + 80 && y < top + 102) return HandlePart::Next;
+            const int top = tabTop (height);
+            if (y >= top && y < top + kTabHeight) return HandlePart::Tab;
+            if (y >= top - kStepHeight && y < top) return HandlePart::Previous;
+            if (y >= top + kTabHeight && y < top + kTabHeight + kStepHeight) return HandlePart::Next;
             return HandlePart::None;
         }
 

@@ -5,6 +5,13 @@ using namespace shapershell;
 
 namespace
 {
+    int draw (RandomPicker& picker)
+    {
+        const int row = picker.choose();
+        if (row >= 0) picker.accept (row);
+        return row;
+    }
+
     juce::StringArray keys (int n)
     {
         juce::StringArray k;
@@ -17,10 +24,11 @@ TEST_CASE("with 30 presets, no preset repeats within 10 picks")
 {
     RandomPicker rp (1234);
     auto list = keys (30);
+    rp.setList (list);
     std::vector<int> picks;
     for (int i = 0; i < 1000; ++i)
     {
-        auto p = rp.pick (list);
+        auto p = draw (rp);
         REQUIRE (p >= 0);
         REQUIRE (p < 30);
         picks.push_back (p);
@@ -34,11 +42,12 @@ TEST_CASE("with 5 presets, never the same twice in a row, and all get picked")
 {
     RandomPicker rp (99);
     auto list = keys (5);
+    rp.setList (list);
     int last = -1;
     std::set<int> seen;
     for (int i = 0; i < 200; ++i)
     {
-        auto p = rp.pick (list);
+        auto p = draw (rp);
         REQUIRE (p != last);
         last = p;
         seen.insert (p);
@@ -49,16 +58,64 @@ TEST_CASE("with 5 presets, never the same twice in a row, and all get picked")
 TEST_CASE("one preset is always picked, none gives -1")
 {
     RandomPicker rp (7);
-    REQUIRE (rp.pick (keys (1)) == 0);
-    REQUIRE (rp.pick (keys (1)) == 0);
-    REQUIRE (rp.pick ({}) == -1);
+    rp.setList (keys (1));
+    REQUIRE (draw (rp) == 0);
+    REQUIRE (draw (rp) == 0);
+    rp.setList ({});
+    REQUIRE (draw (rp) == -1);
 }
 
 TEST_CASE("the avoid list follows keys, so a changed search still avoids recent picks")
 {
     RandomPicker rp (5);
-    auto list = keys (3);   // p0 p1 p2
-    auto first = list[rp.pick (list)];
+    auto list = keys (3);
+    rp.setList (list);   // p0 p1 p2
+    auto first = list[draw (rp)];
     juce::StringArray narrowed { first, "other" };
-    REQUIRE (narrowed[rp.pick (narrowed)] == "other");
+    rp.setList (narrowed);
+    REQUIRE (narrowed[draw (rp)] == "other");
+}
+
+TEST_CASE("Random covers every unique preset once per shuffle in a large library")
+{
+    RandomPicker picker (42);
+    picker.setList (keys (8192));
+    int last = -1;
+    for (int cycle = 0; cycle < 3; ++cycle)
+    {
+        std::set<int> heard;
+        for (int i = 0; i < 8192; ++i)
+        {
+            const int row = draw (picker);
+            REQUIRE (row != last);
+            REQUIRE (heard.insert (row).second);
+            last = row;
+        }
+        REQUIRE (heard.size() == 8192);
+    }
+}
+
+TEST_CASE("Random tracks keys across reordering, duplicate rows and unaccepted loads")
+{
+    RandomPicker picker (88);
+    picker.setList ({ "a", "b", "a" });
+    REQUIRE (picker.choose ("a") == 1);
+    picker.setList ({ "b", "a", "b" });
+    REQUIRE (draw (picker) == 0);
+    REQUIRE (draw (picker) == 1);
+}
+
+TEST_CASE("Random reshuffles small banks between complete passes")
+{
+    RandomPicker picker (100);
+    picker.setList (keys (5));
+    std::set<std::vector<int>> orders;
+    for (int cycle = 0; cycle < 10; ++cycle)
+    {
+        std::vector<int> order;
+        for (int i = 0; i < 5; ++i) order.push_back (draw (picker));
+        REQUIRE (std::set<int> (order.begin(), order.end()).size() == 5);
+        orders.insert (order);
+    }
+    REQUIRE (orders.size() > 1);
 }

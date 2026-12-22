@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include "ui/SectionView.h"
+#include "ui/LookAndFeel.h"
 
 using namespace shapershell;
 
@@ -218,7 +219,7 @@ TEST_CASE ("the row menu and drop gaps use the displayed row geometry")
     list.setRows (catalog, { 0, 1, 2, 3 }, false, {});
     list.setSize (300, list.preferredHeight());
     REQUIRE (list.rowBounds (2).contains (list.menuArea (2)));
-    REQUIRE (list.menuArea (2).getRight() <= 270);
+    REQUIRE (list.menuArea (2).getRight() == list.getWidth());
     REQUIRE (list.insertIndexAt (-10) == 0);
     REQUIRE (list.insertIndexAt (2 * list.kRowHeight + 1) == 2);
     REQUIRE (list.insertIndexAt (2 * list.kRowHeight + 20) == 3);
@@ -237,4 +238,117 @@ TEST_CASE ("default preset state is captured once and invalid capture is ignored
     REQUIRE (defaultShaperBoxState (file, capture) == blob);
     REQUIRE (defaultShaperBoxState (file, capture) == blob);
     REQUIRE (captures == 1);
+}
+
+TEST_CASE ("opening either drawer covers exactly 300 units of the editor")
+{
+    REQUIRE (DL::kWidth == 300);
+    REQUIRE (DL::kHandle == 16);
+    for (auto width : { 480, 828, 1316, 1576 })
+    {
+        for (auto amount : { 0.f, 0.5f, 1.f })
+        {
+            const auto left = DL::drawerX (DrawerSide::Left, width, amount);
+            const auto right = DL::drawerX (DrawerSide::Right, width, amount);
+            REQUIRE (left + DL::kWidth == juce::roundToInt (300 * amount));
+            REQUIRE (right == width - DL::kHandle - left - DL::kWidth);
+        }
+        DL drawer;
+        drawer.open();
+        drawer.update (0, { 315, 100 }, H, true, false, false);
+        REQUIRE (drawer.isOpen());
+        drawer.update (1, { 316, 100 }, H, true, false, true);
+        REQUIRE_FALSE (drawer.isOpen());
+    }
+}
+
+TEST_CASE ("the quick filters fit the drawer on one line")
+{
+    const int width = DL::kWidth - ui::kScrollBar - 2 * ui::kBrowserInset;
+    juce::Array<juce::Rectangle<int>> chips;
+    REQUIRE (ui::layoutChips ({ "All", "Favourites", "Recently used" }, width, chips) == ui::kChipHeight);
+    REQUIRE (chips[1].getX() == chips[0].getRight() + ui::kChipGap);
+    REQUIRE (chips[2].getRight() <= width);
+}
+
+namespace
+{
+    juce::MouseEvent pointerAt (juce::Component& component, int x, int y, bool dragged = false)
+    {
+        juce::Point<float> pt ((float) x, (float) y);
+        return { juce::Desktop::getInstance().getMainMouseSource(), pt,
+                 juce::ModifierKeys::leftButtonModifier, 1, 0, 0, 0, 0,
+                 &component, &component, {}, pt, {}, 1, dragged };
+    }
+}
+
+TEST_CASE ("chip activation requires a click on the original target")
+{
+    ui::SectionView chips;
+    chips.setTitle ("Test");
+    chips.setSize (400, 80);
+    chips.setChips ({ "One", "Two" });
+    std::vector<int> clicks;
+    chips.onClick = [&] (int i) { clicks.push_back (i); };
+    const auto first = pointerAt (chips, 28, 39);
+    chips.mouseDown (first);
+    chips.mouseUp (pointerAt (chips, 91, 39));
+    chips.mouseDown (first);
+    chips.mouseUp (pointerAt (chips, 28, 39, true));
+    REQUIRE (clicks.empty());
+    chips.mouseDown (first);
+    chips.mouseUp (first);
+    REQUIRE (clicks == std::vector<int> { 0 });
+}
+
+TEST_CASE ("moving between a name, a heart and another row cancels the press")
+{
+    auto catalog = std::make_shared<Catalog>();
+    catalog->entries.resize (2);
+    ui::PresetList list;
+    list.setRows (catalog, { 0, 1 }, false, {});
+    list.setSize (500, list.preferredHeight());
+    int loads = 0, hearts = 0, menus = 0;
+    list.onMenu = [&] (int) { ++menus; };
+    list.onLoad = [&] (int) { ++loads; };
+    list.onToggleFavourite = [&] (int) { ++hearts; };
+    const auto name = pointerAt (list, 40, 10);
+    const auto heart = pointerAt (list, 15, 10);
+    list.mouseDown (name);
+    list.mouseUp (heart);
+    list.mouseDown (heart);
+    list.mouseUp (name);
+    list.mouseDown (name);
+    list.mouseUp (pointerAt (list, 40, list.kRowHeight + 2));
+    REQUIRE (loads == 0);
+    REQUIRE (hearts == 0);
+    list.mouseDown (heart);
+    list.mouseUp (heart);
+    list.mouseDown (name);
+    list.mouseUp (name);
+    const auto menu = pointerAt (list, list.getWidth() - 10, 10);
+    list.mouseDown (menu);
+    list.mouseUp (menu);
+    REQUIRE (menus == 1);
+    REQUIRE (loads == 1);
+    REQUIRE (hearts == 1);
+}
+
+TEST_CASE ("drawer tooltips wrap long names and stay clear of the pointer at either edge")
+{
+    ui::ShellLookAndFeel theme;
+    const juce::Rectangle<int> panel (300, 540);
+    const auto shortTip = theme.getTooltipBounds ("Settings", { 240, 25 }, panel);
+    REQUIRE (shortTip.getY() > 25);
+    for (const auto& text : { juce::String::repeatedString ("BIOSPHERE", 12),
+                              juce::String::repeatedString ("Long bank name ", 8) })
+    {
+        for (const auto point : { juce::Point<int> (2, 18), juce::Point<int> (297, 525) })
+        {
+            const auto tip = theme.getTooltipBounds (text, point, panel);
+            REQUIRE (panel.reduced (6).contains (tip));
+            REQUIRE_FALSE (tip.contains (point));
+            REQUIRE (tip.getHeight() > shortTip.getHeight());
+        }
+    }
 }

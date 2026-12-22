@@ -6,7 +6,7 @@
 namespace shapershell::ui
 {
     // The browser as a drawer over ShaperBox's editor, from the left or right (a setting).
-    // Closed, only a 16 px handle with an orange pull tab shows, beside ShaperBox. ShaperBox's
+    // Closed, only a 16 px handle with a pull tab shows, beside ShaperBox. ShaperBox's
     // editor is a native view that would cover anything drawn in the plugin window itself, so
     // the drawer sits on its own native view on top, and an event filter keeps the mouse
     // events over it away from ShaperBox.
@@ -31,7 +31,12 @@ namespace shapershell::ui
         void mouseUp (const juce::MouseEvent&) override;
 
         bool isInterestedInFileDrag (const juce::StringArray& f) override { return browser->isInterestedInFileDrag (f); }
-        void fileDragEnter (const juce::StringArray&, int, int) override { logic.open(); }
+        void fileDragEnter (const juce::StringArray& files, int x, int y) override
+        {
+            logic.open();
+            browser->fileDragEnter (files, x, y);
+        }
+        void fileDragExit (const juce::StringArray& files) override { browser->fileDragExit (files); }
         void filesDropped (const juce::StringArray& f, int x, int y) override { browser->filesDropped (f, x, y); }
 
     private:
@@ -46,6 +51,6 @@ namespace shapershell::ui
         int ticks = 0;
         bool edgeHot = false, wasOpen = false;
         HandlePart hoverPart = HandlePart::None;
-        juce::TooltipWindow tooltip { this, 600 };
+        juce::TooltipWindow tooltip { browser.get(), 600 };
     };
 }

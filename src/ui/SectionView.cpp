@@ -1,9 +1,10 @@
+#include "Typography.h"
 #include "SectionView.h"
 #include "Palette.h"
 
 namespace shapershell::ui
 {
-juce::Font chipFont() { return juce::Font (juce::FontOptions (12.0f)); }
+juce::Font chipFont() { return type::chip(); }
 
 int layoutChips (const juce::StringArray& labels, int width, juce::Array<juce::Rectangle<int>>& out)
 {
@@ -20,16 +21,13 @@ int layoutChips (const juce::StringArray& labels, int width, juce::Array<juce::R
     }
     return y + kChipHeight;
 }
-}
 
-namespace shapershell::ui
-{
 void SectionView::setTitle (const juce::String& t) { title = t; repaint(); }
 
-void SectionView::setChips (const juce::StringArray& labels, bool outlined)
+void SectionView::setChips (const juce::StringArray& labels)
 {
+    if (chips != labels) hover = pressed = dropChip = -1;
     chips = labels;
-    outline = outlined;
     if (selected >= chips.size()) selected = -1;
     resized();
     repaint();
@@ -40,42 +38,58 @@ void SectionView::setSelected (int i) { if (selected != i) { selected = i; repai
 int SectionView::heightForWidth (int width) const
 {
     juce::Array<juce::Rectangle<int>> r;
-    return chipsTop() + layoutChips (chips, width - 2 * kSidePad, r) + kBottomPad;
+    return chipsTop() + layoutChips (chips, width - kSidePad - kSidePad, r) + kBottomPad;
 }
 
 void SectionView::resized()
 {
-    layoutChips (chips, getWidth() - 2 * kSidePad, rects);
-    for (auto& r : rects) r.translate (kSidePad, chipsTop());
+    const int left = kSidePad;
+    layoutChips (chips, getWidth() - left - kSidePad, rects);
+    for (auto& r : rects) r.translate (left, chipsTop());
 }
 
 void SectionView::paint (juce::Graphics& g)
 {
     auto& p = Palette::current();
-    g.setColour (p.textDim);
-    g.setFont (juce::FontOptions (11.0f));
-    g.drawText (title, kSidePad, 4, getWidth() - 2 * kSidePad, kTitleHeight - 6, juce::Justification::centredLeft);
+    const int left = kSidePad;
+    g.setColour (p.groupText);
+    g.setFont (type::group());
+    if (title.isNotEmpty())
+        g.drawText (title.toUpperCase(), left, 4, getWidth() - left - kSidePad, kTitleHeight - 6, juce::Justification::centredLeft);
     if (showNote)
     {
-        g.setFont (juce::FontOptions (12.0f));
-        g.drawFittedText (emptyNote, { kSidePad, kTitleHeight, getWidth() - 2 * kSidePad, 34 },
+        g.setFont (type::control());
+        g.drawFittedText (emptyNote, { left, kTitleHeight, getWidth() - left - kSidePad, 34 },
                           juce::Justification::topLeft, 2);
     }
     g.setFont (chipFont());
     for (int i = 0; i < chips.size(); ++i)
     {
         auto r = rects[i].toFloat();
-        const float rad = r.getHeight() * 0.5f;
-        g.setColour (outline ? p.bar : p.chip);
+        const float rad = kControlRadius;
+        const bool hot = i == hover && (pressed < 0 || pressed == i);
+        const bool down = hot && pressed == i;
+        const bool marked = i == selected || i == dropChip;
+        const auto fill = down ? p.action : i == dropChip ? p.button
+                          : marked ? (hot ? p.chip : p.selectedChip) : hot ? p.button : p.chip;
+        g.setColour (fill);
         g.fillRoundedRectangle (r, rad);
-        if (i == selected || i == dropChip || outline)
+        if (marked)
         {
-            g.setColour (i == selected || i == dropChip ? p.accent : p.line);
-            g.drawRoundedRectangle (r.reduced (0.5f), rad, 1.0f);
+            g.setColour (p.accent);
+            g.drawRoundedRectangle (r.reduced (0.625f), rad, 1.25f);
         }
-        g.setColour (p.text);
+        g.setColour (marked || hot ? juce::Colours::white : p.chipText);
         g.drawFittedText (chips[i], rects[i].reduced (kChipPadX, 0), juce::Justification::centred, 1, 1.0f);
     }
+}
+
+juce::String SectionView::getTooltip()
+{
+    const int i = chipAt (getMouseXYRelative());
+    if (i >= 0 && juce::GlyphArrangement::getStringWidth (chipFont(), chips[i]) > (float) (rects[i].getWidth() - 2 * kChipPadX))
+        return chips[i];
+    return {};
 }
 
 int SectionView::chipAt (juce::Point<int> pt) const
@@ -85,10 +99,34 @@ int SectionView::chipAt (juce::Point<int> pt) const
     return -1;
 }
 
+void SectionView::mouseMove (const juce::MouseEvent& e)
+{
+    const int i = chipAt (e.getPosition());
+    if (hover != i) { hover = i; repaint(); }
+}
+
+void SectionView::mouseExit (const juce::MouseEvent&)
+{
+    hover = -1;
+    repaint();
+}
+
+void SectionView::mouseDown (const juce::MouseEvent& e)
+{
+    pressed = hover = chipAt (e.getPosition());
+    repaint();
+}
+
+void SectionView::mouseDrag (const juce::MouseEvent& e) { mouseMove (e); }
+
 void SectionView::mouseUp (const juce::MouseEvent& e)
 {
-    auto i = chipAt (e.getPosition());
-    if (i < 0) return;
+    const int i = chipAt (e.getPosition());
+    const bool activate = i >= 0 && i == pressed && ! e.mouseWasDraggedSinceMouseDown();
+    pressed = -1;
+    hover = i;
+    repaint();
+    if (! activate) return;
     if (e.mods.isPopupMenu()) { if (onMenu) onMenu (i); }
     else if (onClick) onClick (i);
 }

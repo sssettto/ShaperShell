@@ -1,3 +1,4 @@
+#include "Typography.h"
 #include "BrowserPanel.h"
 #include "ImportDialog.h"
 #include "plugin/PluginProcessor.h"
@@ -13,10 +14,37 @@ namespace shapershell::ui
 {
 namespace
 {
-    constexpr int kHeaderHeight = 44, kFooterHeight = 64, kListTitleHeight = 32, kScrollBar = 8;
+    constexpr int kFooterHeight = 68, kToolsHeight = 50;
     constexpr juce::uint32 kFallbackFxVersion = 0x030603;   // ShaperBox 3.6.3
+}
 
-    juce::String withCount (const juce::String& label, size_t n) { return label + "  " + juce::String ((int) n); }
+void BrowserPanel::CollectionHeading::setHeading (juce::String text, juce::String number)
+{
+    title = std::move (text);
+    count = std::move (number);
+    setTitle (title + " " + count);
+    repaint();
+}
+
+void BrowserPanel::CollectionHeading::paint (juce::Graphics& g)
+{
+    const auto small = type::group();
+    const float countWidth = juce::GlyphArrangement::getStringWidth (small, count);
+    const int gap = 5;
+    const float available = juce::jmax (0.0f, (float) getWidth() - countWidth - (float) gap - 4.0f);
+    // Fit short names to the title band. Ellipsise long names without condensing glyphs.
+    auto font = type::face (16.0f, juce::Font::bold);
+    const float width = juce::GlyphArrangement::getStringWidth (font, title);
+    if (width > available)
+        font = type::face (juce::jmax (13.0f, 16.0f * available / width), juce::Font::bold);
+
+    const auto used = juce::jmin (available, juce::GlyphArrangement::getStringWidth (font, title));
+    const int baseline = juce::roundToInt (0.5f * ((float) getHeight() + font.getAscent() - font.getDescent()));
+    g.setColour (Palette::current().text);
+    g.setFont (font);
+    g.drawText (title, 0, 0, (int) std::ceil (available), getHeight(), juce::Justification::centredLeft);
+    g.setFont (small);
+    g.drawSingleLineText (count, juce::roundToInt (used) + gap, baseline);
 }
 
 BrowserPanel::BrowserPanel (PluginProcessor& p, juce::File dataRoot, bool scanShaperBox)
@@ -24,20 +52,21 @@ BrowserPanel::BrowserPanel (PluginProcessor& p, juce::File dataRoot, bool scanSh
       shellSettings (dataRoot.getChildFile ("settings.json"))
 {
     setLookAndFeel (&lookAndFeel);
+    addMouseListener (this, true);
     setWantsKeyboardFocus (true);
 
-    search.setTextToShowWhenEmpty ("Search all presets", Palette::current().textDim);
-    search.setFont (juce::FontOptions (13.0f));
+    search.setColour (juce::TextEditor::backgroundColourId, juce::Colours::black);
+    search.setColour (juce::TextEditor::outlineColourId, Palette::current().button);
+    search.setTextToShowWhenEmpty ("Search all presets", Palette::current().textFaint);
+    search.setFont (type::control());
     search.setIndents (8, 6);
-    search.onTextChange = [this] { showList(); };
+    search.setOpaque (false);
+    search.onTextChange = [this] { showList(); viewport.setViewPosition (0, 0); };
     search.onEscapeKey = [this] { search.clear(); showList(); };
     search.onReturnKey = [this] { list.grabKeyboardFocus(); };
     addAndMakeVisible (search);
 
     refreshButton.onClick = [this] { refresh (true); };
-    importButton.onClick = [this] { chooseImportFolder(); };
-    importButton.setColour (juce::TextButton::buttonColourId, Palette::current().accent);
-    importButton.setColour (juce::TextButton::textColourOffId, Palette::current().bar);
     collapseButton.onClick = [this] { if (onCloseRequested) onCloseRequested(); };
     gearButton.onClick = [this] { showSettings (! settingsShown); };
     backButton.onClick = [this] { showSettings (false); };
@@ -57,13 +86,12 @@ BrowserPanel::BrowserPanel (PluginProcessor& p, juce::File dataRoot, bool scanSh
     addChildComponent (undoLabel);
     content.addChildComponent (newPresetButton);
     content.addChildComponent (bankActions);
-    undoLabel.setFont (juce::FontOptions (12.0f));
-    bankActions.setTooltip ("Bank actions");
+    undoLabel.setFont (type::control());
     updateSettingsPage();
-    for (juce::Component* c : { (juce::Component*) &refreshButton, (juce::Component*) &importButton,
+    for (juce::Component* c : { (juce::Component*) &refreshButton,
                                 (juce::Component*) &collapseButton, (juce::Component*) &viewport,
                                 (juce::Component*) &prevButton, (juce::Component*) &nextButton,
-                                (juce::Component*) &currentLabel, (juce::Component*) &saveButton })
+                                (juce::Component*) &currentButton, (juce::Component*) &saveButton })
         addAndMakeVisible (c);
 
     viewport.setViewedComponent (&content, false);
@@ -71,27 +99,32 @@ BrowserPanel::BrowserPanel (PluginProcessor& p, juce::File dataRoot, bool scanSh
     viewport.setScrollBarThickness (kScrollBar);
 
     refreshButton.setTooltip ("Re-read banks and ShaperBox's presets");
-    importButton.setTooltip ("Import a folder of presets as a bank");
     collapseButton.setTooltip ("Close the drawer");
     banks.setEmptyNote ("Your banks show up here. Drag a folder of presets onto this drawer, or click Import.");
-    quick.setTitle ("Quick");
     banks.setTitle ("Banks");
     shaperBox.setTitle ("ShaperBox");
-    for (juce::Component* c : { (juce::Component*) &quick, (juce::Component*) &banks, (juce::Component*) &shaperBox,
-                                (juce::Component*) &listTitle, (juce::Component*) &randomButton, (juce::Component*) &list })
-        content.addAndMakeVisible (c);
+    for (auto* section : { &quick, &banks, &shaperBox }) content.addAndMakeVisible (*section);
     content.addChildComponent (subs);
-
-    quick.onClick = [this] (int i) { select (i == 0 ? Source::Favourites : i == 1 ? Source::Recent : Source::All); };
-    banks.onClick = [this] (int i)
+    content.addAndMakeVisible (listTitle);
+    addAndMakeVisible (backRandom);
+    addAndMakeVisible (randomButton);
+    addAndMakeVisible (forwardRandom);
+    backRandom.onClick = [this] { revisit (-1); };
+    forwardRandom.onClick = [this] { revisit (1); };
+    content.addAndMakeVisible (list);
+    banks.setMouseClickGrabsKeyboardFocus (false);
+    banks.addAndMakeVisible (importButton);
+    banks.addAndMakeVisible (newBankButton);
+    for (auto* button : { &importButton, &newBankButton })
+        button->setColour (juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
+    importButton.onClick = [this] { chooseImportFolder(); };
+    newBankButton.onClick = [this] { createBank(); };
+    quick.onClick = [this] (int i)
     {
-        if (catalog == nullptr) return;
-        const auto count = (int) catalog->banks.size();
-        if (i == count) chooseImportFolder();
-        else if (i == count + 1) createBank();
-        else select (Source::Bank, i);
+        constexpr Source choices[] { Source::All, Source::Favourites, Source::Recent };
+        select (choices[i]);
     };
-    banks.onMenu = [this] (int i) { if (catalog != nullptr && i < (int) catalog->banks.size()) bankMenu (i); };
+    banks.onClick = [this] (int i) { select (Source::Bank, i); };
     shaperBox.onClick = [this] (int i)
     {
         const int cats = catalog != nullptr ? (int) catalog->categories.size() : 0;
@@ -104,10 +137,10 @@ BrowserPanel::BrowserPanel (PluginProcessor& p, juce::File dataRoot, bool scanSh
         else select (Source::Sub, sourceIndex, j);
     };
 
-    listTitle.setFont (juce::FontOptions (13.0f));
+    banks.onMenu = [this] (int i) { if (catalog != nullptr && i < (int) catalog->banks.size()) bankMenu (i); };
     randomButton.onClick = [this] { pickRandom(); };
     list.setWantsKeyboardFocus (true);
-    list.onLoad = [this] (int row) { load (row); };
+    list.onLoad = [this] (int row) { load (row, LoadSource::Row); };
     list.onMenu = [this] (int row) { presetMenu (row); };
     banks.onPresetDrop = [this] (juce::String id, int bank)
     {
@@ -130,7 +163,7 @@ BrowserPanel::BrowserPanel (PluginProcessor& p, juce::File dataRoot, bool scanSh
             changeLibrary ([entry, target] (BankLibrary& library)
             { return library.reorderPreset (entry.bankId, entry.presetId, target); }, "Couldn't reorder the preset.");
     };
-    list.onToggleFavourite = [this] (int row) { toggleFavourite (row); };
+    list.onToggleFavourite = [this] (int row) { toggleFavourite (list.entry (row)); };
     list.isFavourite = [this] (const juce::String& key) { return lists.isFavourite (key); };
     list.currentId = [this] { return proc.currentPresetId(); };
 
@@ -142,8 +175,11 @@ BrowserPanel::BrowserPanel (PluginProcessor& p, juce::File dataRoot, bool scanSh
     undoButton.onClick = [this] { undoLoad(); };
     newPresetButton.onClick = [this] { prepareNewPreset(); };
     bankActions.onClick = [this] { if (viewedBank()) bankMenu (sourceIndex); };
-    currentLabel.setFont (juce::FontOptions (12.5f));
-    currentLabel.setMinimumHorizontalScale (1.0f);
+    addAndMakeVisible (favouriteButton);
+    favouriteButton.onClick = [this] { toggleFavourite (currentEntry()); };
+    currentButton.onClick = [this] { revealCurrent(); };
+    currentButton.setMouseCursor (juce::MouseCursor::PointingHandCursor);
+    newPresetButton.setColour (juce::TextButton::buttonColourId, Palette::current().shelf);
 
     updateFooter();
     refresh (scanShaperBox);
@@ -151,6 +187,7 @@ BrowserPanel::BrowserPanel (PluginProcessor& p, juce::File dataRoot, bool scanSh
 
 BrowserPanel::~BrowserPanel()
 {
+    removeMouseListener (this);
     stopTimer();
     pool.removeAllJobs (true, -1);
     chooser.reset();
@@ -225,7 +262,7 @@ void BrowserPanel::select (Source s, int index, int sub)
     search.setText ({}, juce::dontSendNotification);
     proc.setShellSetting ("lastSection", sectionKey());
     showList();
-    viewport.setViewPosition (0, juce::jmin (viewport.getViewPositionY(), list.getY()));
+    viewport.setViewPosition (0, 0);
 }
 
 juce::String BrowserPanel::sectionKey() const
@@ -285,7 +322,7 @@ void BrowserPanel::showList()
 {
     if (catalog == nullptr)
     {
-        list.setRows (nullptr, {}, false, "Loading presets…");
+        list.setRows (nullptr, {}, false, juce::String::fromUTF8 ("Loading presets…"));
         layoutContent();
         return;
     }
@@ -347,9 +384,12 @@ void BrowserPanel::showList()
         case Source::Community: rows = catalog->community.entries; title = "Community"; origin = false; break;
         case Source::Mine:      rows = catalog->mine.entries; title = "Your presets"; origin = false; break;
     }
-    listTitle.setText (title + "  ·  " + juce::String ((int) rows.size()) + ((rows.size() == 1) ? " preset" : " presets"),
-                       juce::dontSendNotification);
+    listTitle.setHeading (title, juce::String ((int) rows.size()));
+    juce::StringArray keys;
+    for (int row : rows) keys.add (catalog->entries[(size_t) row].key);
+    picker.setList (std::move (keys));
     list.setRows (catalog, std::move (rows), origin, empty);
+    updateFooter();
     updateSections();
     layoutContent();
 }
@@ -358,28 +398,20 @@ void BrowserPanel::updateSections()
 {
     if (catalog == nullptr) return;
     const bool searching = search.getText().trim().isNotEmpty();
-    std::set<juce::String> known;
-    for (auto& [k, i] : catalog->byKey) known.insert (k);
-
-    quick.setChips ({ withCount ("Favourites", (size_t) UserLists::existing (lists.favourites(), known).size()),
-                      withCount ("Recently used", (size_t) UserLists::existing (lists.recent(), known).size()),
-                      withCount ("All", catalog->entries.size()) });
-    quick.setSelected (searching ? -1 : source == Source::Favourites ? 0 : source == Source::Recent ? 1 : source == Source::All ? 2 : -1);
-
+    quick.setChips ({ "All", "Favourites", "Recently used" });
+    quick.setSelected (searching ? -1 : source == Source::All ? 0 : source == Source::Favourites ? 1 : source == Source::Recent ? 2 : -1);
     juce::StringArray b;
-    for (auto& g : catalog->banks) b.add (withCount (g.label, g.entries.size()));
-    b.add ("+ Import a bank");
-    b.add ("+ New bank");
-    banks.dropChipCount = (int) catalog->banks.size();
-    banks.setShowEmptyNote (catalog->banks.empty());
+    for (const auto& bank : catalog->banks) b.add (bank.label);
+    banks.dropChipCount = b.size();
+    banks.setShowEmptyNote (b.isEmpty());
     banks.setChips (b);
     banks.setSelected (! searching && source == Source::Bank ? sourceIndex : -1);
 
     juce::StringArray s;
     for (auto& c : catalog->categories) s.add (c.label);
-    s.add (withCount ("Community", catalog->community.entries.size()));
-    s.add (withCount ("Your presets", catalog->mine.entries.size()));
-    shaperBox.setChips (s, true);
+    s.add ("Community");
+    s.add ("Your presets");
+    shaperBox.setChips (s);
     const int cats = (int) catalog->categories.size();
     shaperBox.setSelected (searching ? -1
                            : (source == Source::Category || source == Source::Sub) ? sourceIndex
@@ -402,26 +434,30 @@ void BrowserPanel::updateSections()
 void BrowserPanel::layoutContent()
 {
     const int w = juce::jmax (100, viewport.getWidth() - kScrollBar);
-    int y = 4;
-    for (auto* s : { &quick, &banks, &shaperBox, &subs })
+    int y = 11;
+    for (auto* section : { &quick, &banks, &shaperBox, &subs })
     {
-        if (! s->isVisible()) continue;
-        const int h = s->heightForWidth (w);
-        s->setBounds (0, y, w, h);
-        y += h;
+        if (! section->isVisible()) continue;
+        section->setBounds (0, y, w, section->heightForWidth (w));
+        y += section->getHeight() + 3;
     }
+    newBankButton.setBounds (w - 84, 0, 78, 23);
+    importButton.setBounds (w - 171, 0, 84, 23);
+
     const bool bankView = viewedBank() != nullptr;
-    listTitle.setBounds (6, y, w - (bankView ? 158 : 46), kListTitleHeight);
+    for (auto* button : { &prevButton, &nextButton, &randomButton })
+        button->setEnabled (list.numRows() > 0);
     list.canDrop = bankView;
     newPresetButton.setVisible (bankView);
     bankActions.setVisible (bankView);
-    newPresetButton.setBounds (w - 151, y + 4, 88, 24);
-    bankActions.setBounds (w - 60, y + 4, 22, 24);
-    randomButton.setBounds (w - 36, y + 4, 26, 24);
-    y += kListTitleHeight;
-    list.setBounds (0, y, w, list.preferredHeight());
-    y += list.getHeight();
-    content.setSize (w, y);
+
+    const int right = w - 4;
+    listTitle.setBounds (kBrowserInset, y, right - kBrowserInset - (bankView ? 119 : 0), 52);
+    newPresetButton.setBounds (right - 115, y + 12, 83, 28);
+    bankActions.setBounds (right - 28, y + 12, 28, 28);
+    list.setBounds (0, y + 52, w, list.preferredHeight());
+    content.setSize (w, list.getBottom());
+    repaint();
 }
 
 void BrowserPanel::scrollToRow (int row)
@@ -434,7 +470,21 @@ void BrowserPanel::scrollToRow (int row)
 }
 
 //==============================================================================
-void BrowserPanel::load (int row, bool focusList)
+int BrowserPanel::historyTarget (int direction) const
+{
+    if (auditionIndex < 0 || auditions[auditionIndex] != proc.currentPresetId()) return -1;
+    for (int i = auditionIndex + direction; i >= 0 && i < auditions.size(); i += direction)
+        if (list.rowOfId (auditions[i]) >= 0) return i;
+    return -1;
+}
+
+void BrowserPanel::revisit (int direction)
+{
+    const int target = historyTarget (direction);
+    if (target >= 0) load (list.rowOfId (auditions[target]), LoadSource::History, target);
+}
+
+void BrowserPanel::load (int row, LoadSource sourceOfLoad, int historyIndex)
 {
     auto* e = list.entry (row);
     if (e == nullptr) return;
@@ -444,18 +494,42 @@ void BrowserPanel::load (int row, bool focusList)
         showMessage (*this, "Couldn't load " + e->name, "Its preset file is missing:\n" + e->file.getFullPathName());
         return;
     }
+    const auto previous = proc.currentPresetId();
     if (! loadSound (blob, e->id, e->name))
     {
         showMessage (*this, "Couldn't load " + e->name, "ShaperBox didn't accept this preset.");
         return;
     }
+    // The processor also posts a deferred change notification. Associate the
+    // scroll exception with this exact load, never with the next notification.
+    const bool audition = sourceOfLoad == LoadSource::Random || sourceOfLoad == LoadSource::History;
+    if (audition) randomRevision = proc.presetRevision();
+    if (sourceOfLoad == LoadSource::History)
+        auditionIndex = historyIndex;
+    else if (sourceOfLoad == LoadSource::Random)
+    {
+        picker.accept (row);
+        if (auditionIndex < 0 || auditions[auditionIndex] != previous)
+        {
+            auditions.clear();
+            if (list.rowOfId (previous) >= 0) auditions.add (previous);
+        }
+        else auditions.removeRange (auditionIndex + 1, auditions.size() - auditionIndex - 1);
+        if (auditions.isEmpty() || auditions[auditions.size() - 1] != e->id) auditions.add (e->id);
+        auditionIndex = auditions.size() - 1;
+    }
+    else
+    {
+        auditions.clear();
+        auditionIndex = -1;
+    }
     lists.noteLoaded (e->key);
     updateSections();
     layoutContent();
     list.repaint();
-    scrollToRow (row);
+    if (! audition) scrollToRow (row);
     updateFooter();
-    if (focusList) list.grabKeyboardFocus();
+    if (sourceOfLoad == LoadSource::Row) list.grabKeyboardFocus();
 }
 
 void BrowserPanel::step (int delta)
@@ -464,27 +538,46 @@ void BrowserPanel::step (int delta)
     if (n == 0) return;
     const int row = list.rowOfId (proc.currentPresetId());
     const int next = row < 0 ? (delta > 0 ? 0 : n - 1) : juce::jlimit (0, n - 1, row + delta);
-    if (next != row) load (next, false);
+    if (next != row) load (next, LoadSource::Step);
 }
 
 void BrowserPanel::pickRandom()
 {
-    juce::StringArray keys;
-    for (int i = 0; i < list.numRows(); ++i) keys.add (list.entry (i)->key);
-    if (auto i = picker.pick (keys); i >= 0) load (i);
+    const auto* current = currentEntry();
+    const int row = picker.choose (current ? current->key : juce::String());
+    if (row >= 0) load (row, LoadSource::Random);
 }
 
-void BrowserPanel::toggleFavourite (int row)
+void BrowserPanel::toggleFavourite (const CatalogEntry* e)
 {
-    auto* e = list.entry (row);
     if (e == nullptr) return;
     lists.setFavourite (e->key, ! lists.isFavourite (e->key));
     if (source == Source::Favourites && search.getText().trim().isEmpty()) showList();
-    else { updateSections(); layoutContent(); list.repaint(); }
+    else { updateSections(); layoutContent(); list.repaint(); updateFooter(); }
+}
+
+void BrowserPanel::mouseDown (const juce::MouseEvent& e)
+{
+    // A click can leave the same button focused, so focusLost alone is insufficient.
+    lookAndFeel.setKeyboardNavigation (false);
+    if (auto* focused = getCurrentlyFocusedComponent(); focused != nullptr && isParentOf (focused))
+        focused->repaint();
+
+    // Painted chips have no individual focus target. Keep keyboard commands on
+    // the browser instead of letting JUCE pick the section's first child button.
+    if (dynamic_cast<SectionView*> (e.eventComponent) != nullptr)
+        grabKeyboardFocus();
+}
+
+void BrowserPanel::focusOfChildComponentChanged (FocusChangeType)
+{
+    if (! hasKeyboardFocus (true)) lookAndFeel.setKeyboardNavigation (false);
 }
 
 bool BrowserPanel::keyPressed (const juce::KeyPress& k)
 {
+    // JUCE performs forward and reverse traversal after this event bubbles up.
+    if (k.isKeyCode (juce::KeyPress::tabKey)) lookAndFeel.setKeyboardNavigation (true);
     if (k == juce::KeyPress::upKey)   { step (-1); return true; }
     if (k == juce::KeyPress::downKey) { step (1); return true; }
     return false;
@@ -496,7 +589,7 @@ void BrowserPanel::presetChanged()
     edited = proc.isEdited();
     updateFooter();
     list.repaint();
-    scrollToRow (list.rowOfId (proc.currentPresetId()));
+    if (randomRevision != proc.presetRevision()) scrollToRow (list.rowOfId (proc.currentPresetId()));
 }
 
 void BrowserPanel::setDrawerOpen (bool open)
@@ -508,7 +601,7 @@ void BrowserPanel::setDrawerOpen (bool open)
             undo->expires = juce::Time::getMillisecondCounterHiRes() + 6000;
         timerCallback();
         updateFooter();
-        revealCurrent();
+        if (randomRevision != proc.presetRevision()) revealCurrent();
         startTimerHz (4);
     }
     else stopTimer();
@@ -524,16 +617,35 @@ juce::String BrowserPanel::currentDescription() const
 {
     const auto id = proc.currentPresetId();
     juce::String text = proc.currentPresetName();
-    if (auto* entry = currentEntry()) text = entry->name + "  ·  " + entry->origin;
+    if (auto* entry = currentEntry()) text = entry->name + " [" + entry->origin + "]";
     else if (id.startsWith ("new:")) text = "New preset";
     return text.isEmpty() ? juce::String ("No preset loaded") : text;
 }
 
+void BrowserPanel::CurrentPresetButton::paintButton (juce::Graphics& g, bool over, bool down)
+{
+    getLookAndFeel().drawButtonBackground (g, *this, juce::Colours::transparentBlack, over, down);
+    g.setFont (type::control());
+    g.setColour (findColour (juce::TextButton::textColourOffId));
+    g.drawFittedText (getButtonText(), getLocalBounds().reduced (3, 0), juce::Justification::centredLeft, 1, 0.95f);
+}
+
 void BrowserPanel::updateFooter()
 {
+    backRandom.setEnabled (historyTarget (-1) >= 0);
+    forwardRandom.setEnabled (historyTarget (1) >= 0);
     const auto text = currentDescription();
-    currentLabel.setText (text + (edited ? juce::String::fromUTF8 ("  • edited") : juce::String()), juce::dontSendNotification);
-    currentLabel.setColour (juce::Label::textColourId, edited ? Palette::current().accent : Palette::current().text);
+    const bool canReveal = ! settingsShown && list.rowOfId (proc.currentPresetId()) >= 0;
+    const auto* entry = currentEntry();
+    const bool favourite = entry != nullptr && lists.isFavourite (entry->key);
+    favouriteButton.setEnabled (entry != nullptr);
+    favouriteButton.setToggleState (favourite, juce::dontSendNotification);
+    favouriteButton.setTooltip (entry == nullptr ? "No saved preset selected"
+                                                : favourite ? "Remove from favourites" : "Add to favourites");
+    currentButton.setEnabled (canReveal);
+    currentButton.setButtonText (text + (edited ? juce::String::fromUTF8 ("  • edited") : juce::String()));
+    currentButton.setTooltip (currentButton.getButtonText() + (canReveal ? "\nShow in preset list" : ""));
+    currentButton.setColour (juce::TextButton::textColourOffId, edited ? Palette::current().accent : Palette::current().chipText);
     const bool hasUndo = undo && undo->expires > juce::Time::getMillisecondCounterHiRes();
     for (auto* button : { &saveButton, &saveAsButton, &revertButton }) button->setVisible (! hasUndo);
     undoLabel.setVisible (hasUndo);
@@ -568,7 +680,7 @@ void BrowserPanel::startImport (const juce::File& folder)
              cleanBankName (folder.getFileName()), "Import", [this, folder] (juce::String name)
     {
         juce::Component::SafePointer<BrowserPanel> safe (this);
-        listTitle.setText ("Importing " + name + "…", juce::dontSendNotification);
+        listTitle.setHeading ("Importing " + name + juce::String::fromUTF8 ("…"), {});
         auto bankId = std::make_shared<juce::String>();
         pool.addJob ([this, safe, folder, name]
         {
@@ -631,11 +743,12 @@ void BrowserPanel::bankMenu (int i)
     auto bank = catalog->banks[(size_t) i];
     const int n = (int) catalog->banks.size();
     juce::PopupMenu m;
+    m.setLookAndFeel (&lookAndFeel);
     m.addItem (1, juce::String::fromUTF8 ("Rename…"));
     m.addItem (2, "Move up", i > 0);
     m.addItem (3, "Move down", i < n - 1);
     m.addSeparator();
-    m.addItem (4, "Export as .fxp…");
+    m.addItem (4, juce::String::fromUTF8 ("Export as .fxp…"));
     m.addSeparator();
     m.addItem (5, juce::String::fromUTF8 ("Move to Trash…"));
     juce::Component::SafePointer<BrowserPanel> safe (this);
@@ -764,6 +877,7 @@ void BrowserPanel::chooseBank (juce::Component& anchor, bool includeNew, const j
                                std::function<void (juce::String)> chosen)
 {
     juce::PopupMenu menu;
+    menu.setLookAndFeel (&lookAndFeel);
     const auto* viewed = viewedBank();
     const auto preferred = viewed != nullptr ? viewed->bankId : juce::String();
     juce::StringArray ids;
@@ -981,6 +1095,7 @@ void BrowserPanel::presetMenu (int row)
     auto* bank = viewedBank();
     const bool ordered = bank != nullptr && entry.bankId == bank->bankId;
     juce::PopupMenu menu, copies, moves;
+    menu.setLookAndFeel (&lookAndFeel);
     juce::StringArray destinations;
     if (catalog != nullptr)
         for (const auto& group : catalog->banks)
@@ -1051,6 +1166,7 @@ void BrowserPanel::presetMenu (int row)
 void BrowserPanel::showSettings (bool show)
 {
     settingsShown = show;
+    updateFooter();
     viewport.setVisible (! show);
     settingsPage.setVisible (show);
     gearButton.setToggleState (show, juce::dontSendNotification);
@@ -1063,7 +1179,6 @@ void BrowserPanel::updateSettingsPage()
     const bool left = shellSettings.drawerSide() == DrawerSide::Left;
     sideChoice.setChips ({ "Left", "Right" });
     sideChoice.setSelected (left ? 0 : 1);
-    collapseButton.setIcon (left ? IconButton::Icon::Collapse : IconButton::Icon::Expand);
     const int w = juce::jmax (100, settingsPage.getWidth());
     int y = 6;
     sideChoice.setBounds (0, y, w, sideChoice.heightForWidth (w));
@@ -1073,41 +1188,54 @@ void BrowserPanel::updateSettingsPage()
 
 bool BrowserPanel::isBusy() const
 {
-    return choosing || isDragAndDropActive() || juce::ModalComponentManager::getInstance()->getNumModalComponents() > 0;
+    return dropHighlight || choosing || isDragAndDropActive() || juce::ModalComponentManager::getInstance()->getNumModalComponents() > 0;
 }
 
 void BrowserPanel::paint (juce::Graphics& g)
 {
-    auto& p = Palette::current();
-    g.fillAll (p.panel);
+    const auto& p = Palette::current();
+    g.fillAll (p.background);
+    const int top = settingsShown ? getHeight() : viewport.getY() + content.getY() + listTitle.getY();
+    g.setColour (p.panel);
+    g.fillRect (0, 0, getWidth(), juce::jmax (0, top));
+    g.setGradientFill (juce::ColourGradient (p.headingTop, 0, (float) top, p.background, 0, (float) top + 52, false));
+    g.fillRect (0, top, getWidth(), 52);
     g.setColour (p.line);
-    g.drawVerticalLine (getWidth() - 1, 0.0f, (float) getHeight());
-    g.drawHorizontalLine (kHeaderHeight - 1, 0.0f, (float) getWidth() - 1);
-    g.setColour (p.bar);
-    g.fillRect (0, getHeight() - kFooterHeight, getWidth() - 1, kFooterHeight);
-    g.setColour (p.line);
-    g.drawHorizontalLine (getHeight() - kFooterHeight, 0.0f, (float) getWidth() - 1);
+    g.fillRect (0, 0, getWidth(), kToolsHeight);
+    g.fillRect (0, getHeight() - kFooterHeight, getWidth(), kFooterHeight);
+}
+
+void BrowserPanel::paintOverChildren (juce::Graphics& g)
+{
+    if (! dropHighlight) return;
+    g.setColour (Palette::current().accent);
+    g.drawRect (getLocalBounds().toFloat(), 1.25f);
 }
 
 void BrowserPanel::resized()
 {
-    auto r = getLocalBounds().withTrimmedRight (1);
-    auto header = r.removeFromTop (kHeaderHeight).reduced (8, 8);
-    collapseButton.setBounds (header.removeFromRight (22));
-    header.removeFromRight (4);
-    gearButton.setBounds (header.removeFromRight (24));
-    header.removeFromRight (4);
-    importButton.setBounds (header.removeFromRight (60));
-    header.removeFromRight (4);
-    refreshButton.setBounds (header.removeFromRight (28));
-    header.removeFromRight (6);
-    search.setBounds (header);
+    auto r = getLocalBounds();
+    auto tools = r.removeFromTop (kToolsHeight).reduced (10);
+    for (auto* button : { &collapseButton, &gearButton, &refreshButton })
+    {
+        button->setBounds (tools.removeFromRight (30));
+        tools.removeFromRight (5);
+    }
+    search.setBounds (tools);
 
-    auto footer = r.removeFromBottom (kFooterHeight).reduced (6, 4);
-    auto headerRow = footer.removeFromTop (26);
+    auto footer = r.removeFromBottom (kFooterHeight).reduced (kBrowserInset - 2, 4);
+    auto headerRow = footer.removeFromTop (30);
     prevButton.setBounds (headerRow.removeFromLeft (22));
     nextButton.setBounds (headerRow.removeFromLeft (22));
-    currentLabel.setBounds (headerRow);
+    headerRow.removeFromLeft (3);
+    backRandom.setBounds (headerRow.removeFromLeft (24).reduced (0, 1));
+    headerRow.removeFromLeft (1);
+    randomButton.setBounds (headerRow.removeFromLeft (28).reduced (0, 1));
+    headerRow.removeFromLeft (1);
+    forwardRandom.setBounds (headerRow.removeFromLeft (24).reduced (0, 1));
+    headerRow.removeFromLeft (3);
+    favouriteButton.setBounds (headerRow.removeFromRight (26));
+    currentButton.setBounds (headerRow);
     const int buttonWidth = footer.getWidth() / 3;
     auto actionRow = footer;
     revertButton.setBounds (actionRow.removeFromLeft (buttonWidth).reduced (2));

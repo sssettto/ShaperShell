@@ -11,7 +11,8 @@ editor as-is. Next to it is a browser that:
   without changing the folder
 - searches every preset at once: your banks, ShaperBox's categories, community and your own presets
 - keeps favourites and recently used presets across all banks
-- picks a random preset from the current bank or search
+- shuffles through each distinct preset in the current list once before repeating, without scrolling.
+  Use the curved arrows beside the dice to revisit earlier picks or move forward again
 - exports a bank as a folder of `.fxp` files
 
 ShaperShell needs ShaperBox 3 installed and licensed on the same Mac. It doesn't include or

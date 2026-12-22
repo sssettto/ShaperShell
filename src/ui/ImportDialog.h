@@ -7,7 +7,7 @@ namespace shapershell::ui
     // The text shown after an import.
     juce::String importSummary (const juce::String& bankName, const ImportReport&);
 
-    // Small modal dialogs inside the plugin window, styled by `parent`'s LookAndFeel.
+    // Small modal dialogs centred on the drawer, with their own drawer theme.
     void askText (juce::Component& parent, const juce::String& title, const juce::String& message,
                   const juce::String& initial, const juce::String& okLabel, std::function<void (juce::String)> onOk);
     void confirm (juce::Component& parent, const juce::String& title, const juce::String& message,
