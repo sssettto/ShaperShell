@@ -1,5 +1,5 @@
 // Put the installers' addresses here on release day.
-const downloads = { mac: null, win: null };
+const downloads = { mac: 'https://github.com/sssettto/Unbox/releases/download/v0.1.0/Unbox-0.1.0-arm64.pkg', win: null };
 for (const [os, url] of Object.entries(downloads)) {
   if (!url) continue;
   const line = document.querySelector(`[data-download=${os}]`), link = document.createElement('a');
