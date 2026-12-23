@@ -10,19 +10,19 @@ Design work covers the website in `site/`. The plugin is the product the site de
 
 ## Users
 
-Music producers who already own ShaperBox 3, have collected preset packs, and are tired of digging through them. They arrive wanting to know quickly what ShaperShell is, that it needs ShaperBox 3, what it looks like, and where to get it for their system.
+Music producers who already own ShaperBox 3, have collected preset packs, and are tired of digging through them. They arrive wanting to know quickly what Unbox is, that it needs ShaperBox 3, what it looks like, and where to get it for their system.
 
 The site is not aimed at producers who don't own ShaperBox.
 
 ## Product Purpose
 
-ShaperShell is an AU/VST3 plugin that opens the user's own installed copy of ShaperBox 3 and adds a drawer for browsing presets. The owner's main reason for making it was to make importing preset banks easier: ShaperBox 3 has no folder import, so each preset has to be loaded and saved one at a time. Formats are the other problem: some banks come only as FL Studio `.fst` presets, which are little use without FL Studio. ShaperShell reads those directly. It does not read `.flp` project files.
+Unbox is an AU/VST3 plugin that opens the user's own installed copy of ShaperBox 3 and adds a drawer for browsing presets. The owner's main reason for making it was to make importing preset banks easier: ShaperBox 3 has no folder import, so each preset has to be loaded and saved one at a time. Formats are the other problem: some banks come only as FL Studio `.fst` presets, which are little use without FL Studio. Unbox reads those directly. It does not read `.flp` project files.
 
 The site succeeds when a ShaperBox owner understands it quickly and downloads the installer, once one is ready.
 
 ## Positioning
 
-ShaperShell hosts the real ShaperBox 3 instead of replacing or imitating it. ShaperBox's editor and sound are unchanged, and the drawer slides over its right edge by default, or its left.
+Unbox hosts the real ShaperBox 3 instead of replacing or imitating it. ShaperBox's editor and sound are unchanged, and the drawer slides over its right edge by default, or its left.
 
 ## Operating Context
 
@@ -40,7 +40,7 @@ What the plugin does:
 - Shuffles through a list without repeats, with steps back and forward.
 - Builds random chains of 2–6 Shapers taken from different presets, with a wildness setting from Safe to Chaotic. Some combinations work better than others.
 - Exports a bank as `.fxp` files.
-- Reads ShaperBox's preset library but never writes to it. On Mac, imported banks live in `~/Music/ShaperShell`.
+- Reads ShaperBox's preset library but never writes to it. On Mac, imported banks live in `~/Music/Unbox`.
 
 Facts the site must keep true:
 
@@ -56,7 +56,7 @@ Undecided: licence, release date, price, and whether the Google Fonts are hosted
 
 ## Brand Commitments
 
-- **Name:** ShaperShell.
+- **Name:** Unbox, chosen on 23 December 2026. It was ShaperShell before, which sounded like a Cableguys product. The code still uses the old name. A free DJ app is also called Unbox (github.com/erikrichardlarson/unbox), so keep "for ShaperBox 3" close to the name.
 - **Voice:** plain, short, personal, first person. Confirmed by the owner. The current sentences are not final and may be rewritten with the owner's approval.
 - **Not wanted:** the owner rejected the first draft because it "felt like an AI slop product page that you see all over the internet now". It had a marketing headline, feature grid, frosted cards, chrome pill buttons, an interactive demo and an FAQ.
 - **Asked for:** something simpler and more down-to-earth, with smooth animation.
@@ -76,7 +76,7 @@ There are no testimonials, user numbers, press or audio demos. Don't invent any.
 
 ## Product Principles
 
-1. **ShaperBox stays itself.** Never blur which part is ShaperShell and which part belongs to Cableguys.
+1. **ShaperBox stays itself.** Never blur which part is Unbox and which part belongs to Cableguys.
 2. **Say the requirement early.** Nobody should reach a download without knowing they need ShaperBox 3.
 3. **Be honest about readiness.** Untested, experimental and unfinished things are described that way.
 4. **Show the real thing.** Real captures of the plugin explain it better than claims about it.
