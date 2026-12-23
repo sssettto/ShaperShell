@@ -664,7 +664,7 @@ void BrowserPanel::applyChain (const RandomChain& chain, const juce::String& nam
     if (chain.state.isEmpty() || ! loadSound (chain.state, id, name))
     {
         showMessage (*this, "Couldn't make a random chain",
-                     "It needs presets with at least two different modules switched on. Try a bigger list, or choose banks from the arrow beside Random chain.");
+                     "It needs presets with at least two different Shapers switched on. Try a bigger list, or choose banks from the arrow beside Random chain.");
         return;
     }
     const auto recipe = chain.recipe.joinIntoString ("\n");
@@ -689,7 +689,7 @@ void BrowserPanel::chainMenu()
     for (int i = 0; i < wildnessNames().size(); ++i)
         menu.addItem (kWildness + i, wildnessNames()[i], true, i == (int) shellSettings.chainWildness());
     menu.addSeparator();
-    menu.addSectionHeader ("Take modules from");
+    menu.addSectionHeader ("Take Shapers from");
     juce::PopupMenu banksMenu;
     for (const auto& bank : catalog->banks)
     {
@@ -735,7 +735,7 @@ void BrowserPanel::updateChainTooltip()
         chainButton.setTooltip (juce::String::fromUTF8 ("Learning how your banks build their chains…"));
         return;
     }
-    chainButton.setTooltip ("Build a new sound from random modules in "
+    chainButton.setTooltip ("Build a new sound from random Shapers in "
                             + (names.isEmpty() ? juce::String ("the list you're viewing") : names.joinIntoString (", "))
                             + "\nWildness: " + wildnessNames()[(int) shellSettings.chainWildness()]);
 }

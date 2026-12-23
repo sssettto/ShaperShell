@@ -162,7 +162,7 @@ namespace ui
                    forwardRandom { "Next random audition", IconButton::Icon::Forward },
                    favouriteButton { "Favourite current preset", IconButton::Icon::Heart },
                    randomButton { "Random preset from this list", IconButton::Icon::Dice },
-                   chainMenuButton { "Where random chains take modules from", IconButton::Icon::Menu },
+                   chainMenuButton { "Where random chains take Shapers from", IconButton::Icon::Menu },
                    gearButton { "Settings", IconButton::Icon::Gear },
                    prevButton { "Previous preset", IconButton::Icon::Previous },
                    nextButton { "Next preset", IconButton::Icon::Next };

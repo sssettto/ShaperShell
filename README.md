@@ -14,17 +14,17 @@ editor as-is. Next to it is a browser that:
 - keeps favourites and recently used presets across all banks
 - shuffles through each distinct preset in the current list once before repeating, without scrolling.
   Use the curved arrows beside the dice to revisit earlier picks or move forward again
-- builds random chains: 2–6 modules, each from a random preset in
+- builds random chains: 2–6 Shapers, each from a random preset in
   the list you're viewing, or in the banks you tick from the arrow beside the button. It
-  learns which modules your banks use, which go together and what order they go in, and a
+  learns which Shapers your banks use, which go together and what order they go in, and a
   wildness setting, from Safe to Chaotic, decides how closely it sticks to that. Each gets a
-  name like "Silent Glacier". Hover it to see where each module came from; the curved arrows go
+  name like "Silent Glacier". Hover it to see where each Shaper came from; the curved arrows go
   back to earlier chains. History lasts for the plugin instance, including when you close and
   reopen the editor. Save a chain to a bank if you want to keep it across sessions. A project
   saves the current sound and its recipe.
 
   Choosing a different preset while the button says Building cancels the pending result.
-  If you select banks, only those banks supply modules. Choose **The list I'm viewing** to
+  If you select banks, only those banks supply Shapers. Choose **The list I'm viewing** to
   return to using the current list. Wildness controls how closely the chain follows your banks'
   patterns. It doesn't limit the output level.
 - exports a bank as a folder of `.fxp` files
