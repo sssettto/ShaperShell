@@ -22,4 +22,11 @@ target_sources(shapershell_core INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/ChainHabits.cpp)
 target_include_directories(shapershell_core INTERFACE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(shapershell_core INTERFACE
-    juce::juce_core juce::juce_data_structures juce::juce_cryptography z sqlite3 "-framework CoreFoundation")
+    juce::juce_core juce::juce_data_structures juce::juce_cryptography)
+if(APPLE)
+    target_link_libraries(shapershell_core INTERFACE z sqlite3 "-framework CoreFoundation")
+else()
+    find_package(ZLIB REQUIRED)
+    find_package(unofficial-sqlite3 CONFIG REQUIRED)   # from vcpkg
+    target_link_libraries(shapershell_core INTERFACE ZLIB::ZLIB unofficial::sqlite3::sqlite3 Normaliz)
+endif()

@@ -591,7 +591,7 @@ static bool checkDialogs (shapershell::ui::Drawer& drawer, const juce::String& p
     if (! capture ("import", juce::KeyPress::escapeKey)) return false;
     askText (parent, "Save preset", "Preset name", "AZURE", "Save", record);
     if (! capture ("save", juce::KeyPress::returnKey) || result != "AZURE") return false;
-    confirm (parent, "Move AZURE to the Trash?", "The saved preset goes to the macOS Trash.", "Move to Trash", {});
+    confirm (parent, "Move AZURE to the Trash?", "The saved preset goes to the Trash.", "Move to Trash", {});
     if (! capture ("trash", juce::KeyPress::escapeKey)) return false;
     shapershell::ImportReport report;
     report.imported = 50;

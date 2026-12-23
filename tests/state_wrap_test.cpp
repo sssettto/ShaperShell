@@ -10,6 +10,7 @@ static juce::MemoryBlock load (const char* rel)
     return m;
 }
 
+#if JUCE_MAC
 TEST_CASE("AU wrap puts the blob under jucePluginState and keeps the other keys")
 {
     auto current = load ("host/au-classinfo.bin");
@@ -18,6 +19,7 @@ TEST_CASE("AU wrap puts the blob under jucePluginState and keeps the other keys"
     REQUIRE (auPluginState (wrapped) == blob);
     REQUIRE (auKeys (wrapped) == auKeys (current));
 }
+#endif
 
 TEST_CASE("VST3 wrap replaces the component state but keeps JUCE's private trailer")
 {
@@ -36,7 +38,9 @@ TEST_CASE("VST3 wrap replaces the component state but keeps JUCE's private trail
 TEST_CASE("unwrap returns the raw blob from either format")
 {
     auto blob = load ("state.dat");
+   #if JUCE_MAC
     REQUIRE (unwrapFromShaperBox (wrapForShaperBox (blob, PluginFormat::AU, load ("host/au-classinfo.bin")), PluginFormat::AU) == blob);
+   #endif
     REQUIRE (unwrapFromShaperBox (wrapForShaperBox (blob, PluginFormat::VST3, load ("host/vst3-state.bin")), PluginFormat::VST3) == blob);
 }
 

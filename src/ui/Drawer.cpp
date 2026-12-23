@@ -4,7 +4,8 @@
 
 namespace shapershell::ui
 {
-Drawer::Drawer (juce::Component& w, std::unique_ptr<BrowserPanel> b) : window (w), browser (std::move (b))
+Drawer::Drawer (juce::Component& w, std::unique_ptr<BrowserPanel> b, bool sitsBeside)
+    : window (w), beside (sitsBeside), browser (std::move (b))
 {
     addAndMakeVisible (*browser);
     tooltip.setOpaque (false);
@@ -33,6 +34,11 @@ void Drawer::place()
 
 void Drawer::windowChanged()
 {
+    if (beside)
+    {
+        place();
+        return;
+    }
     auto* peer = window.getPeer();
     if (peer == nullptr) { detach(); return; }
     if (! isOnDesktop())
@@ -137,14 +143,17 @@ void Drawer::mouseUp (const juce::MouseEvent& e)
 
 void Drawer::timerCallback()
 {
-    if (! isOnDesktop())
+    if (! beside)
     {
-        if (window.getPeer() != nullptr && window.isShowing()) windowChanged();
-        return;
+        if (! isOnDesktop())
+        {
+            if (window.getPeer() != nullptr && window.isShowing()) windowChanged();
+            return;
+        }
+        const auto mouse = DrawerLogic::fromEdge (side(), window.getLocalPoint (nullptr, juce::Desktop::getMousePosition()), window.getWidth());
+        logic.update (juce::Time::getMillisecondCounterHiRes(), mouse, getHeight(),
+                      host::anyMouseButtonDown(), browser->isBusy(), browser->isTyping());
     }
-    const auto mouse = DrawerLogic::fromEdge (side(), window.getLocalPoint (nullptr, juce::Desktop::getMousePosition()), window.getWidth());
-    logic.update (juce::Time::getMillisecondCounterHiRes(), mouse, getHeight(),
-                  host::anyMouseButtonDown(), browser->isBusy(), browser->isTyping());
 
     const auto local = getMouseXYRelative();
     const auto part = handleArea().contains (local) ? DrawerLogic::handlePartAt (local.y, getHeight()) : HandlePart::None;
@@ -162,6 +171,15 @@ void Drawer::timerCallback()
     }
 
     const float target = logic.isOpen() ? 1.0f : 0.0f;
+    if (beside)
+    {
+        if (amount == target) return;
+        amount = target;
+        if (onRoomChanged) onRoomChanged();
+        place();
+        repaint();
+        return;
+    }
     if (std::abs (target - amount) > 0.001f)
     {
         amount += (target - amount) * 0.35f;

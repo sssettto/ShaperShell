@@ -2,16 +2,37 @@
 
 namespace shapershell::host
 {
+juce::File shaperBoxVst3()
+{
+   #if JUCE_WINDOWS
+    // Installers may use a maker's folder inside the standard ones, so look below them too.
+    const juce::String name ("ShaperBox 3.vst3");
+    const auto common = juce::File::getSpecialLocation (juce::File::globalApplicationsDirectory).getChildFile ("Common Files/VST3");
+    const auto user = juce::File::getSpecialLocation (juce::File::windowsLocalAppData).getChildFile ("Programs/Common/VST3");
+    for (const auto& dir : { common, user })
+    {
+        if (dir.getChildFile (name).exists()) return dir.getChildFile (name);
+        const auto found = dir.findChildFiles (juce::File::findFilesAndDirectories, true, name);
+        if (! found.isEmpty()) return found.getFirst();
+    }
+    return common.getChildFile (name);
+   #else
+    return juce::File ("/Library/Audio/Plug-Ins/VST3/ShaperBox 3.vst3");
+   #endif
+}
+
 bool HostedShaperBox::load (PluginFormat f, double sampleRate, int blockSize, juce::String& error)
 {
     plugin.reset();
     fmt = f;
     std::unique_ptr<juce::AudioPluginFormat> format;
+   #if JUCE_MAC
     if (f == PluginFormat::AU) format = std::make_unique<juce::AudioUnitPluginFormat>();
-    else                       format = std::make_unique<juce::VST3PluginFormat>();
+   #endif
+    if (format == nullptr) format = std::make_unique<juce::VST3PluginFormat>();
 
     auto id = override.isNotEmpty() ? override
-                                    : juce::String (f == PluginFormat::AU ? kShaperBoxAuId : kShaperBoxVst3);
+                                    : f == PluginFormat::AU ? juce::String (kShaperBoxAuId) : shaperBoxVst3().getFullPathName();
     juce::OwnedArray<juce::PluginDescription> found;
     if (format->fileMightContainThisPluginType (id))
         format->findAllTypesForFile (found, id);

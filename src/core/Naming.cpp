@@ -1,11 +1,29 @@
 #include "Naming.h"
-#include <CoreFoundation/CoreFoundation.h>
+#if JUCE_WINDOWS
+ #define NOMINMAX
+ #include <windows.h>
+#else
+ #include <CoreFoundation/CoreFoundation.h>
+#endif
 #include <regex>
 
 namespace shapershell
 {
 juce::String toNFC (const juce::String& s)
 {
+   #if JUCE_WINDOWS
+    if (s.isEmpty()) return s;
+    const auto* in = s.toWideCharPointer();
+    for (int size = NormalizeString (NormalizationC, in, -1, nullptr, 0); size > 0;)
+    {
+        std::vector<wchar_t> out ((size_t) size + 1, 0);
+        const int written = NormalizeString (NormalizationC, in, -1, out.data(), size);
+        if (written > 0) return juce::String (out.data());
+        if (GetLastError() != ERROR_INSUFFICIENT_BUFFER) break;
+        size = -written;
+    }
+    return s;   // not valid Unicode: leave it alone
+   #else
     auto cf = s.toCFString();
     auto m = CFStringCreateMutableCopy (nullptr, 0, cf);
     CFStringNormalize (m, kCFStringNormalizationFormC);
@@ -13,6 +31,7 @@ juce::String toNFC (const juce::String& s)
     CFRelease (m);
     CFRelease (cf);
     return out;
+   #endif
 }
 
 juce::String cleanBankName (const juce::String& folderName)
@@ -35,13 +54,25 @@ juce::String cleanPresetName (const juce::String& fileStem)
         s = s.substring (11).trim();
     return s;
 }
-juce::String safeFileName (const juce::String& name)
+juce::String safeFileName (const juce::String& name, bool forWindows)
 {
     juce::String s;
     for (auto c : toNFC (name))
-        s << ((c == '/' || c == ':' || c == '\\' || c < 32) ? juce::juce_wchar ('_') : c);
+        s << ((c == '/' || c == ':' || c == '\\' || c < 32 || (forWindows && juce::String ("*?\"<>|").containsChar (c)))
+                  ? juce::juce_wchar ('_') : c);
     s = s.trim().trimCharactersAtStart (".");
     if (s.isEmpty()) s = "untitled";
-    return s.substring (0, 120);
+    s = s.substring (0, 120);
+    if (forWindows)
+    {
+        // Windows drops dots and spaces at the end, and keeps some names for devices.
+        s = s.trimCharactersAtEnd (". ");
+        if (s.isEmpty()) s = "untitled";
+        const auto stem = s.upToFirstOccurrenceOf (".", false, false).trim().toUpperCase();
+        const bool numbered = stem.length() == 4 && (stem.startsWith ("COM") || stem.startsWith ("LPT"))
+                              && stem.getLastCharacter() >= '1' && stem.getLastCharacter() <= '9';
+        if (numbered || juce::StringArray { "CON", "PRN", "AUX", "NUL" }.contains (stem)) s = "_" + s;
+    }
+    return s;
 }
 }

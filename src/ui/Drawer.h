@@ -10,19 +10,30 @@ namespace shapershell::ui
     // editor is a native view that would cover anything drawn in the plugin window itself, so
     // the drawer sits on its own native view on top, and an event filter keeps the mouse
     // events over it away from ShaperBox.
+    // Beside mode (Windows) needs none of that: the window grows to make room for the drawer,
+    // which is an ordinary part of it. It opens and closes only by clicking the tab, so the
+    // window never changes size just because the pointer passed by.
     class Drawer : public juce::Component,
                    public juce::FileDragAndDropTarget,
                    public juce::TooltipClient,
                    private juce::Timer
     {
     public:
-        Drawer (juce::Component& window, std::unique_ptr<BrowserPanel>);
+       #if JUCE_MAC
+        static constexpr bool kBesideByDefault = false;
+       #else
+        static constexpr bool kBesideByDefault = true;
+       #endif
+        Drawer (juce::Component& window, std::unique_ptr<BrowserPanel>, bool sitsBeside = kBesideByDefault);
         ~Drawer() override;
 
         BrowserPanel& panel() { return *browser; }
         DrawerSide side() const { return browser->settings().drawerSide(); }
         void windowChanged();   // the plugin window was resized, got or lost its native view, or the side changed
         void detach();
+        bool isBeside() const { return beside; }
+        bool isOpenBeside() const { return beside && amount > 0.0f; }   // the window needs room for it
+        std::function<void()> onRoomChanged;
         void setOpen (bool o) { o ? logic.open() : logic.close(); }
 
         juce::String getTooltip() override;
@@ -44,6 +55,7 @@ namespace shapershell::ui
         juce::Rectangle<int> handleArea() const;
         void place();
         juce::Component& window;
+        const bool beside;
         std::unique_ptr<BrowserPanel> browser;
         DrawerLogic logic;
         host::OverlayEventFilter events;

@@ -1,6 +1,8 @@
 #include "StateExtract.h"
 #include <zlib.h>
-#include <CoreFoundation/CoreFoundation.h>
+#if JUCE_MAC
+ #include <CoreFoundation/CoreFoundation.h>
+#endif
 
 namespace shapershell
 {
@@ -43,6 +45,7 @@ namespace
 {
     std::optional<juce::MemoryBlock> scanForState (const juce::MemoryBlock& data);
 
+   #if JUCE_MAC
     // Every <data> value in a property list, depth first, in dictionary/array order.
     void collectData (CFTypeRef v, std::vector<juce::MemoryBlock>& out)
     {
@@ -76,6 +79,27 @@ namespace
             if (auto s = scanForState (b)) return s;
         return std::nullopt;
     }
+   #else
+    // Presets saved by hosts are XML property lists, so read their <data> values directly.
+    std::optional<juce::MemoryBlock> stateFromXml (const juce::XmlElement& e)
+    {
+        if (e.hasTagName ("data"))
+        {
+            juce::MemoryOutputStream bytes;
+            if (juce::Base64::convertFromBase64 (bytes, e.getAllSubText().removeCharacters (" \t\r\n")))
+                if (auto s = scanForState (bytes.getMemoryBlock())) return s;
+        }
+        for (auto* child : e.getChildIterator())
+            if (auto s = stateFromXml (*child)) return s;
+        return std::nullopt;
+    }
+
+    std::optional<juce::MemoryBlock> stateFromPlist (const juce::MemoryBlock& file)
+    {
+        auto xml = juce::parseXML (file.toString());
+        return xml != nullptr ? stateFromXml (*xml) : std::nullopt;
+    }
+   #endif
 }
 
 std::optional<juce::MemoryBlock> extractState (const juce::File& f)

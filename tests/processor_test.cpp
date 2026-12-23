@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include "ui/BrowserPanel.h"
 #include "plugin/PluginProcessor.h"
+#include "plugin/PluginEditor.h"
 #include "core/ShaperShellState.h"
 #include "core/StateExtract.h"
 #include "TestUtil.h"
@@ -680,4 +681,33 @@ TEST_CASE ("changing a bank keeps the search and the place in the list")
     wait ([&] { return list->numRows() != 60; });
     REQUIRE (list->numRows() == 61);
     REQUIRE (search->getText() == "Sound");
+}
+
+TEST_CASE ("beside ShaperBox, the window makes room for the drawer and gives it back")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    testutil::TempDir temp;
+    PluginProcessor proc (failingLoader (temp.dir));
+    PluginEditor editor (proc, true);
+    using DL = ui::DrawerLogic;
+    auto& drawer = editor.getDrawer();
+    auto settle = [] { juce::MessageManager::getInstance()->runDispatchLoopUntil (120); };
+    settle();
+    const int closed = 520 + DL::kHandle;
+    REQUIRE (drawer.getParentComponent() == &editor);
+    REQUIRE (editor.getWidth() == closed);
+
+    drawer.setOpen (true);
+    settle();
+    REQUIRE (editor.getWidth() == closed + DL::kWidth);
+    const bool left = drawer.side() == DrawerSide::Left;
+    const auto open = drawer.getBounds();
+    REQUIRE (open.getWidth() == DL::kWidth + DL::kHandle);
+    REQUIRE (open.getX() == (left ? 0 : 520));   // whole, and clear of ShaperBox
+    REQUIRE (DL::innerX (DrawerSide::Left, true) == DL::kWidth + DL::kHandle);
+    REQUIRE (DL::innerX (DrawerSide::Right, true) == 0);
+
+    drawer.setOpen (false);
+    settle();
+    REQUIRE (editor.getWidth() == closed);
 }

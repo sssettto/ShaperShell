@@ -9,7 +9,7 @@ namespace shapershell
 class PluginEditor : public juce::AudioProcessorEditor, private juce::ComponentListener
 {
 public:
-    explicit PluginEditor (PluginProcessor&);
+    explicit PluginEditor (PluginProcessor&, bool drawerBeside = ui::Drawer::kBesideByDefault);
     ~PluginEditor() override;
     void paint (juce::Graphics&) override;
     void resized() override;

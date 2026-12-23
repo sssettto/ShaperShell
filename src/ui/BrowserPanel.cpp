@@ -16,6 +16,7 @@ namespace shapershell::ui
 namespace
 {
     constexpr int kFooterHeight = 68, kToolsHeight = 50;
+    const juce::String kMoveToTrash = "Move to " + juce::String (trashName());
     constexpr juce::uint32 kFallbackFxVersion = 0x030603;   // ShaperBox 3.6.3
 }
 
@@ -966,8 +967,10 @@ void BrowserPanel::updateFooter()
 //==============================================================================
 void BrowserPanel::chooseImportFolder()
 {
-    auto start = juce::File ("/Volumes").isDirectory() ? juce::File ("/Volumes")
-                                                       : juce::File::getSpecialLocation (juce::File::userHomeDirectory);
+    auto start = juce::File::getSpecialLocation (juce::File::userHomeDirectory);
+   #if JUCE_MAC
+    if (juce::File ("/Volumes").isDirectory()) start = juce::File ("/Volumes");
+   #endif
     chooser = std::make_unique<juce::FileChooser> ("Choose a bank folder to import", start);
     choosing = true;
     juce::Component::SafePointer<BrowserPanel> safe (this);
@@ -1057,7 +1060,7 @@ void BrowserPanel::bankMenu (int i, juce::PopupMenu::Options placement)
     m.addSeparator();
     m.addItem (4, juce::String::fromUTF8 ("Export as .fxp…"));
     m.addSeparator();
-    m.addItem (5, juce::String::fromUTF8 ("Move to Trash…"));
+    m.addItem (5, kMoveToTrash + juce::String::fromUTF8 ("…"));
     juce::Component::SafePointer<BrowserPanel> safe (this);
     m.showMenuAsync (placement, [safe, bank, i] (int r)
     {
@@ -1085,7 +1088,7 @@ void BrowserPanel::bankMenu (int i, juce::PopupMenu::Options placement)
                     if (safe == nullptr || ! dest.isDirectory()) return;
                     const bool au = safe->proc.shaperBox().format() == host::PluginFormat::AU;
                     auto bundle = au ? juce::File ("/Library/Audio/Plug-Ins/Components/ShaperBox 3.component")
-                                     : juce::File (host::kShaperBoxVst3);
+                                     : host::shaperBoxVst3();
                     safe->runInBackground ([safe, id, label, dest, bundle] (BankLibrary& l)
                     {
                         auto v = shaperBoxFxVersion (bundle);
@@ -1107,11 +1110,11 @@ void BrowserPanel::bankMenu (int i, juce::PopupMenu::Options placement)
                 break;
             }
             case 5:
-                confirm (self, "Move " + bank.label + " to the Trash?",
-                         "Its " + juce::String ((int) bank.entries.size()) + " presets go to the macOS Trash, so you can put them back from there. "
+                confirm (self, "Move " + bank.label + " to the " + juce::String (trashName()) + "?",
+                         "Its " + juce::String ((int) bank.entries.size()) + " presets go to the " + trashName() + ", so you can put them back from there. "
                          "Projects that use them keep working.",
-                         "Move to Trash", [safe, id]
-                { if (safe) safe->changeLibrary ([id] (BankLibrary& l) { return l.trashBank (id); }, "Couldn't move the bank to the Trash."); });
+                         kMoveToTrash, [safe, id]
+                { if (safe) safe->changeLibrary ([id] (BankLibrary& l) { return l.trashBank (id); }, "Couldn't move the bank to the " + juce::String (trashName()) + "."); });
                 break;
             default: break;
         }
@@ -1453,7 +1456,7 @@ void BrowserPanel::presetMenu (int row)
             menu.addItem (4, "Move down", row + 1 < list.numRows());
         }
         menu.addSeparator();
-        menu.addItem (5, juce::String::fromUTF8 ("Move to Trash…"));
+        menu.addItem (5, kMoveToTrash + juce::String::fromUTF8 ("…"));
     }
     juce::Component::SafePointer<BrowserPanel> safe (this);
     const auto target = list.localAreaToGlobal (list.menuArea (row));
@@ -1485,11 +1488,11 @@ void BrowserPanel::presetMenu (int row)
             safe->changeLibrary ([entry, targetRow = row + (result == 3 ? -1 : 1)] (BankLibrary& library)
                 { return library.reorderPreset (entry.bankId, entry.presetId, targetRow); }, "Couldn't reorder the preset.");
         else if (result == 5)
-            confirm (*safe, "Move " + entry.name + " to the Trash?", "The saved preset goes to the macOS Trash.",
-                     "Move to Trash", [safe, entry]
+            confirm (*safe, "Move " + entry.name + " to the " + juce::String (trashName()) + "?", "The saved preset goes to the " + juce::String (trashName()) + ".",
+                     kMoveToTrash, [safe, entry]
             {
                 if (safe) safe->changeLibrary ([entry] (BankLibrary& library)
-                    { return library.trashPreset (entry.bankId, entry.presetId); }, "Couldn't move the preset to the Trash.");
+                    { return library.trashPreset (entry.bankId, entry.presetId); }, "Couldn't move the preset to the " + juce::String (trashName()) + ".");
             });
     });
 }

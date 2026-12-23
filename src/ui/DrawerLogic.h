@@ -29,8 +29,11 @@ namespace shapershell::ui
 
         // Geometry. The handle sits beside ShaperBox (the window is ShaperBox plus the handle);
         // the drawer's view is the panel plus the handle, sliding over ShaperBox from that side.
-        static int windowWidthFor (int innerWidth) { return innerWidth + kHandle; }
-        static int innerX (DrawerSide s) { return s == DrawerSide::Left ? kHandle : 0; }
+        static int windowWidthFor (int innerWidth, bool openBeside = false) { return innerWidth + kHandle + (openBeside ? kWidth : 0); }
+        static int innerX (DrawerSide s, bool openBeside = false)
+        {
+            return s == DrawerSide::Left ? kHandle + (openBeside ? kWidth : 0) : 0;
+        }
         static int drawerX (DrawerSide s, int windowWidth, float openAmount)
         {
             const int shown = juce::roundToInt (openAmount * (float) kWidth);

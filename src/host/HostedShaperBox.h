@@ -4,7 +4,7 @@
 namespace shapershell::host
 {
     inline constexpr const char* kShaperBoxAuId   = "AudioUnit:Effects/aumf,CGL3,Cabl";
-    inline constexpr const char* kShaperBoxVst3   = "/Library/Audio/Plug-Ins/VST3/ShaperBox 3.vst3";
+    juce::File shaperBoxVst3();   // the installed VST3, or where it was expected
 
     // Owns one instance of the user's installed ShaperBox 3 and forwards to it.
     class HostedShaperBox

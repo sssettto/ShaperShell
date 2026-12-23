@@ -1,6 +1,8 @@
 #include "FxpExport.h"
 #include "Naming.h"
-#include <CoreFoundation/CoreFoundation.h>
+#if JUCE_MAC
+ #include <CoreFoundation/CoreFoundation.h>
+#endif
 
 namespace shapershell
 {
@@ -47,6 +49,12 @@ juce::uint32 fxVersionFromString (const juce::String& version)
 
 juce::uint32 shaperBoxFxVersion (const juce::File& componentBundle)
 {
+   #if ! JUCE_MAC
+    auto binary = componentBundle;   // a VST3 is a file, or a folder holding one
+    if (binary.isDirectory())
+        binary = binary.findChildFiles (juce::File::findFiles, true, "*.vst3").getFirst();
+    return binary.existsAsFile() ? fxVersionFromString (binary.getVersion()) : 0;
+   #else
     auto plist = componentBundle.getChildFile ("Contents/Info.plist");
     juce::MemoryBlock data;
     if (! plist.loadFileAsData (data)) return 0;
@@ -60,6 +68,7 @@ juce::uint32 shaperBoxFxVersion (const juce::File& componentBundle)
             v = fxVersionFromString (juce::String::fromCFString (s));
     if (dict != nullptr) CFRelease (dict);
     return v;
+   #endif
 }
 
 juce::File exportBank (const BankLibrary& lib, const juce::String& bankId,

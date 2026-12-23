@@ -1,12 +1,16 @@
 #include "StateWrap.h"
-#include <CoreFoundation/CoreFoundation.h>
+#if JUCE_MAC
+ #include <CoreFoundation/CoreFoundation.h>
+#endif
 
 namespace shapershell::host
 {
 namespace
 {
-    constexpr const char* kJuceStateKey = "jucePluginState";
     constexpr const char* kPrivateId = "JUCEPrivateData";
+
+   #if JUCE_MAC
+    constexpr const char* kJuceStateKey = "jucePluginState";
 
     template <typename T> struct CF
     {
@@ -30,6 +34,8 @@ namespace
         return juce::MemoryBlock (CFDataGetBytePtr (d), (size_t) CFDataGetLength (d));
     }
 
+   #endif
+
     // Length of the JUCE private-data trailer at the end of a VST3 component state, 0 if none.
     size_t trailerLength (const juce::MemoryBlock& comp)
     {
@@ -47,6 +53,7 @@ namespace
     }
 }
 
+#if JUCE_MAC
 juce::MemoryBlock auPluginState (const juce::MemoryBlock& plist)
 {
     auto dict = readPlist (plist);
@@ -72,6 +79,11 @@ juce::StringArray auKeys (const juce::MemoryBlock& plist)
     return out;
 }
 
+#else   // Audio Units only exist on Apple's systems
+juce::MemoryBlock auPluginState (const juce::MemoryBlock&) { return {}; }
+juce::StringArray auKeys (const juce::MemoryBlock&) { return {}; }
+#endif
+
 juce::MemoryBlock vst3ComponentState (const juce::MemoryBlock& hostState)
 {
     auto xml = juce::AudioProcessor::getXmlFromBinary (hostState.getData(), (int) hostState.getSize());
@@ -87,6 +99,7 @@ juce::MemoryBlock wrapForShaperBox (const juce::MemoryBlock& blob, PluginFormat 
 {
     if (f == PluginFormat::AU)
     {
+       #if JUCE_MAC
         auto dict = readPlist (current);
         if (dict == nullptr) return {};
         CF<CFMutableDictionaryRef> owner (dict);
@@ -95,6 +108,9 @@ juce::MemoryBlock wrapForShaperBox (const juce::MemoryBlock& blob, PluginFormat 
         CFDictionarySetValue (dict, key.ref, value.ref);
         CF<CFDataRef> out (CFPropertyListCreateData (nullptr, dict, kCFPropertyListBinaryFormat_v1_0, 0, nullptr));
         return fromCFData (out.ref);
+       #else
+        return {};
+       #endif
     }
 
     auto xml = juce::AudioProcessor::getXmlFromBinary (current.getData(), (int) current.getSize());

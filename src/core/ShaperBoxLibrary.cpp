@@ -20,7 +20,9 @@ namespace
         if (! dbFile.existsAsFile()) return false;
 
         // Read-only URI: SQLite will not create, write or lock the file for writing.
-        auto uri = "file:" + juce::URL::addEscapeChars (dbFile.getFullPathName(), false).replace ("%2F", "/") + "?mode=ro";
+        auto path = dbFile.getFullPathName().replaceCharacter ('\\', '/');
+        if (! path.startsWithChar ('/')) path = "/" + path;   // "C:/..." needs a leading slash in a URI
+        auto uri = "file:" + juce::URL::addEscapeChars (path, false).replace ("%2F", "/") + "?mode=ro";
         sqlite3* db = nullptr;
         if (sqlite3_open_v2 (uri.toRawUTF8(), &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, nullptr) != SQLITE_OK)
         {
@@ -64,7 +66,19 @@ namespace
 
 juce::File ShaperBoxLibrary::defaultDir()
 {
+   #if JUCE_WINDOWS
+    // Not confirmed on a Windows PC yet: use whichever usual place holds the library.
+    const auto roaming = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("Cableguys/ShaperBox3");
+    for (auto place : { juce::File::windowsLocalAppData, juce::File::commonApplicationDataDirectory, juce::File::userDocumentsDirectory })
+    {
+        if (roaming.getChildFile ("presets.db").existsAsFile()) break;
+        const auto other = juce::File::getSpecialLocation (place).getChildFile ("Cableguys/ShaperBox3");
+        if (other.getChildFile ("presets.db").existsAsFile()) return other;
+    }
+    return roaming;
+   #else
     return juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile ("Library/Cableguys/ShaperBox3");
+   #endif
 }
 
 ShaperBoxLibrary::ShaperBoxLibrary (juce::File libDir) : dir (std::move (libDir)) {}

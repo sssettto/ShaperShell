@@ -28,3 +28,14 @@ TEST_CASE("preset names lose the [SHAPERBOX] prefix and come back NFC")
     auto nfc = juce::String (juce::CharPointer_UTF8 ("\xe3\x82\xa8\xe3\x82\xaf\xe3\x82\xbd\xe3\x83\x87\xe3\x82\xa3\xe3\x82\xa2"));
     REQUIRE (cleanPresetName (nfd) == nfc);
 }
+
+TEST_CASE ("file names follow Windows' extra rules there")
+{
+    REQUIRE (safeFileName ("What? <loud> \"mix\" * | a/b", true) == "What_ _loud_ _mix_ _ _ a_b");
+    REQUIRE (safeFileName ("Slow...", true) == "Slow");
+    REQUIRE (safeFileName ("???", true) == "___");
+    REQUIRE (safeFileName ("con", true) == "_con");
+    REQUIRE (safeFileName ("COM1.old", true) == "_COM1.old");
+    REQUIRE (safeFileName ("Comet", true) == "Comet");
+    REQUIRE (safeFileName ("What?", false) == "What?");
+}
