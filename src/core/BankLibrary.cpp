@@ -144,30 +144,46 @@ juce::String BankLibrary::createBank (const juce::String& displayName, const juc
 juce::String BankLibrary::addPreset (const juce::String& bankId, const juce::String& displayName,
                              const juce::MemoryBlock& blob, const juce::StringArray& modules, int index)
 {
+    return addPresets (bankId, { { displayName, blob, modules } }, {}, index)[0];
+}
+
+juce::StringArray BankLibrary::addPresets (const juce::String& bankId, const std::vector<NewPreset>& presets,
+                                           const std::function<void()>& written, int index)
+{
     const juce::ScopedLock lock (libraryLock);
-    if (bankId.isEmpty()) return {};
+    juce::StringArray ids, none;
+    for (size_t i = 0; i < presets.size(); ++i) none.add ({});
+    if (bankId.isEmpty()) return none;
     auto dir = rootDir.getChildFile (bankId);
     auto jf = dir.getChildFile (kBankJson);
     auto j = readJson (jf);
     auto* list = j.getProperty ("presets", {}).getArray();
-    if (list == nullptr) return {};
+    if (list == nullptr) return none;
 
-    auto name = toNFC (displayName).trim();
-    auto file = uniqueChild (dir, safeFileName (name), ".sbstate");
-    if (! file.replaceWithData (blob.getData(), blob.getSize())) return {};
-
-    const auto id = juce::Uuid().toDashedString();
-    auto* p = new juce::DynamicObject();
-    p->setProperty ("id", id);
-    p->setProperty ("legacyId", juce::String());
-    p->setProperty ("name", name);
-    p->setProperty ("file", file.getFileName());
-    p->setProperty ("modules", toVar (modules));
-    p->setProperty ("key", juce::MD5 (blob.getData(), blob.getSize()).toHexString());
-    list->insert (index < 0 ? list->size() : juce::jmin (index, list->size()), juce::var (p));
-    if (writeJson (jf, j)) return id;
-    file.deleteFile();   // written just above, and nothing refers to it
-    return {};
+    juce::Array<juce::File> files;
+    for (auto& preset : presets)
+    {
+        auto name = toNFC (preset.name).trim();
+        auto file = uniqueChild (dir, safeFileName (name), ".sbstate");
+        if (file.replaceWithData (preset.blob.getData(), preset.blob.getSize()))
+        {
+            files.add (file);
+            ids.add (juce::Uuid().toDashedString());
+            auto* p = new juce::DynamicObject();
+            p->setProperty ("id", ids[ids.size() - 1]);
+            p->setProperty ("legacyId", juce::String());
+            p->setProperty ("name", name);
+            p->setProperty ("file", file.getFileName());
+            p->setProperty ("modules", toVar (preset.modules));
+            p->setProperty ("key", juce::MD5 (preset.blob.getData(), preset.blob.getSize()).toHexString());
+            list->insert (index < 0 ? list->size() : juce::jmin (index++, list->size()), juce::var (p));
+        }
+        else ids.add ({});
+        if (written) written();
+    }
+    if (writeJson (jf, j)) return ids;
+    for (auto& f : files) f.deleteFile();   // written just above, and nothing refers to them
+    return none;
 }
 
 bool BankLibrary::renameBank (const juce::String& bankId, const juce::String& newName)

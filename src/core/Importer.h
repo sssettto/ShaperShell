@@ -13,5 +13,7 @@ namespace shapershell
 
     // Copies every ShaperBox preset under `folder` (subfolders included) into a new bank in
     // `library`, sorted A–Z. The folder itself is only read. Synchronous: call it off the UI thread.
-    ImportReport importFolder (const juce::File& folder, const juce::String& bankName, BankLibrary& library);
+    // `progress` is called on the same thread, with 0 to 1.
+    ImportReport importFolder (const juce::File& folder, const juce::String& bankName, BankLibrary& library,
+                               const std::function<void (float)>& progress = {});
 }

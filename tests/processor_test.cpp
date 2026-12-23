@@ -84,6 +84,52 @@ TEST_CASE("without ShaperBox, the window says what's needed and has no drawer")
     }
 }
 
+TEST_CASE("the drawer shows how far an import is, then the new banks")
+{
+    testutil::TempDir t;
+    juce::StringArray folders;
+    for (const auto* name : { "One", "Two" })
+    {
+        const auto folder = t.dir.getChildFile (name);
+        REQUIRE (folder.createDirectory());
+        REQUIRE (testutil::bankFixtures().getChildFile ("files/GOXAN-#DEEPINURMOM.fst").copyFileTo (folder.getChildFile ("a.fst")));
+        folders.add (folder.getFullPathName());
+    }
+    const auto data = t.dir.getChildFile ("data");
+    PluginProcessor proc (failingLoader (data));
+    ui::BrowserPanel panel (proc, data, false);
+    panel.setSize (300, 540);
+    auto* loop = juce::MessageManager::getInstance();
+    std::function<juce::Button* (juce::Component&, const juce::String&)> find = [&find] (juce::Component& in, const juce::String& text) -> juce::Button*
+    {
+        for (auto* child : in.getChildren())
+        {
+            if (auto* b = dynamic_cast<juce::Button*> (child); b != nullptr && b->getButtonText().startsWith (text)) return b;
+            if (auto* b = find (*child, text)) return b;
+        }
+        return nullptr;
+    };
+    auto* button = find (panel, "Import folder");
+    REQUIRE (button != nullptr);
+    REQUIRE_FALSE (panel.isBusy());
+
+    panel.filesDropped (folders, 0, 0);
+    auto* dialog = juce::Component::getCurrentlyModalComponent();
+    REQUIRE (dialog != nullptr);
+    auto* ok = find (*dialog, "Import");
+    REQUIRE (ok != nullptr);
+    ok->onClick();
+    for (int i = 0; i < 100 && ! button->getButtonText().startsWith ("Importing"); ++i) loop->runDispatchLoopUntil (1);
+    REQUIRE (button->getButtonText().startsWith ("Importing"));
+    REQUIRE (panel.isBusy());   // so the drawer stays open
+
+    for (int i = 0; i < 200 && button->getButtonText() != "Import folder"; ++i) loop->runDispatchLoopUntil (10);
+    REQUIRE (button->getButtonText() == "Import folder");
+    REQUIRE (BankLibrary (data.getChildFile ("Banks")).banks().size() == 2);
+    if (auto* done = juce::Component::getCurrentlyModalComponent()) done->exitModalState (0);
+    loop->runDispatchLoopUntil (20);
+}
+
 TEST_CASE("without ShaperBox, cached parameters keep automation lanes")
 {
     testutil::TempDir t;

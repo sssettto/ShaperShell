@@ -38,6 +38,11 @@ namespace shapershell
         juce::String createBank (const juce::String& displayName, const juce::String& sourceFolder, bool madeHere = false);
         juce::String addPreset (const juce::String& bankId, const juce::String& displayName,
                         const juce::MemoryBlock& blob, const juce::StringArray& modules, int index = -1);
+        // Adds many at once, at the end, writing the bank's index once. Returns each one's id, or an
+        // empty string where it couldn't be written. `written` is called after each.
+        struct NewPreset { juce::String name; juce::MemoryBlock blob; juce::StringArray modules; };
+        juce::StringArray addPresets (const juce::String& bankId, const std::vector<NewPreset>&,
+                                      const std::function<void()>& written = {}, int index = -1);
         bool replacePreset (const juce::String& bank, const juce::String& id, const juce::MemoryBlock&, const juce::StringArray&);
         bool renamePreset (const juce::String& bank, const juce::String& id, const juce::String& name);
         bool movePreset (const juce::String& from, const juce::String& id, const juce::String& to);

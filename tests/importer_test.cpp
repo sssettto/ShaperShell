@@ -72,6 +72,19 @@ TEST_CASE("importing a pack folder finds nested presets, skips junk, reports ext
     REQUIRE (names == juce::StringArray { "#DEEPINURMOM", "aurea", "bewithme" });   // A–Z, ignoring case
 }
 
+TEST_CASE("importing reports progress from start to finish, never backwards")
+{
+    testutil::TempDir t;
+    auto src = makeSource (t.dir.getChildFile ("usb"));
+    auto lib = makeLib (t.dir.getChildFile ("lib"));
+    std::vector<float> seen;
+    importFolder (src, "GOXAN", lib, [&] (float p) { seen.push_back (p); });
+    REQUIRE (seen.size() > 4);
+    REQUIRE (seen.front() >= 0.0f);
+    REQUIRE (std::is_sorted (seen.begin(), seen.end()));
+    REQUIRE (seen.back() == 1.0f);
+}
+
 TEST_CASE("imported presets hold exactly the extracted state and its modules")
 {
     testutil::TempDir t;

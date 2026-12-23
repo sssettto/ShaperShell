@@ -115,7 +115,7 @@ BrowserPanel::BrowserPanel (PluginProcessor& p, juce::File dataRoot, bool scanSh
 
     refreshButton.setTooltip ("Re-read banks and ShaperBox's presets");
     collapseButton.setTooltip ("Close the drawer");
-    banks.setEmptyNote ("Your banks show up here. Drag a folder of presets onto this drawer, or click Import.");
+    banks.setEmptyNote ("Your banks show up here. Drag a folder of presets onto this drawer, or click Import folder.");
     banks.setTitle ("Banks");
     shaperBox.setTitle ("ShaperBox");
     for (auto* section : { &quick, &banks, &shaperBox }) content.addAndMakeVisible (*section);
@@ -139,7 +139,7 @@ BrowserPanel::BrowserPanel (PluginProcessor& p, juce::File dataRoot, bool scanSh
         button->setColour (juce::TextButton::buttonColourId,
                            Palette::current().shelf.interpolatedWith (Palette::current().chip, 0.5f));
     banks.titleHeight = 30;
-    importButton.onClick = [this] { chooseImportFolder(); };
+    importButton.onClick = [this] { if (importing == 0) chooseImportFolder(); };
     newBankButton.onClick = [this] { createBank(); };
     quick.onClick = [this] (int i)
     {
@@ -494,7 +494,9 @@ void BrowserPanel::layoutContent()
     int edge = w - kBrowserInset;
     for (auto* button : { &newBankButton, &importButton })
     {
-        const int width = 18 + (int) std::ceil (juce::GlyphArrangement::getStringWidth (type::control(), button->getButtonText()));
+        // While importing, room for 100%, so nothing shifts as the number grows.
+        const auto text = button == &importButton && importing > 0 ? juce::String ("Importing 100%") : button->getButtonText();
+        const int width = 18 + (int) std::ceil (juce::GlyphArrangement::getStringWidth (type::control(), text));
         button->setBounds (edge - width, 4, width, 22);
         edge -= width + kChipGap;
     }
@@ -981,27 +983,50 @@ void BrowserPanel::chooseImportFolder()
     });
 }
 
-void BrowserPanel::startImport (const juce::File& folder)
+// Copies the folders in on the background thread, one bank each, showing how far it is.
+void BrowserPanel::runImports (juce::Array<juce::File> folders, juce::StringArray names)
 {
-    askText (*this, "Import bank", "Name for the bank from \"" + folder.getFileName() + "\":",
-             cleanBankName (folder.getFileName()), "Import", [this, folder] (juce::String name)
+    juce::Component::SafePointer<BrowserPanel> safe (this);
+    ++importing;
+    showImportProgress (0);
+    pool.addJob ([this, safe, folders, names]
     {
-        juce::Component::SafePointer<BrowserPanel> safe (this);
-        listTitle.setHeading ("Importing " + name + juce::String::fromUTF8 ("…"), {});
-        auto bankId = std::make_shared<juce::String>();
-        pool.addJob ([this, safe, folder, name]
+        juce::StringArray lines;
+        juce::String lastId;
+        int shown = 0, imported = 0;
+        for (int i = 0; i < folders.size(); ++i)
         {
-            auto report = importFolder (folder, name, lib);
-            lib.ensureIds();
-        auto c = std::make_shared<const Catalog> (buildCatalog (lib, sbIndex));
-            juce::MessageManager::callAsync ([safe, c, report, name]
+            auto r = importFolder (folders[i], names[i], lib, [&] (float done)
             {
-                if (safe == nullptr) return;
-                safe->catalogReady (c, report.bankId);
-                showMessage (*safe, report.imported > 0 ? "Bank imported" : "Nothing imported", importSummary (name, report));
+                const int percent = (int) (100.0f * ((float) i + done) / (float) folders.size());
+                if (percent == shown) return;
+                shown = percent;
+                juce::MessageManager::callAsync ([safe, percent] { if (safe) safe->showImportProgress (percent); });
             });
+            lines.add (importSummary (names[i], r));
+            imported += r.imported;
+            if (r.bankId.isNotEmpty()) lastId = r.bankId;
+        }
+        lib.ensureIds();
+        auto c = std::make_shared<const Catalog> (buildCatalog (lib, sbIndex));
+        const juce::String title = imported == 0 ? "Nothing imported" : folders.size() == 1 ? "Bank imported" : "Banks imported";
+        juce::MessageManager::callAsync ([safe, c, lines, lastId, title]
+        {
+            if (safe == nullptr) return;
+            --safe->importing;
+            safe->showImportProgress (0);
+            safe->catalogReady (c, lastId);
+            showMessage (*safe, title, lines.joinIntoString ("\n\n"));
         });
     });
+}
+
+void BrowserPanel::showImportProgress (int percent)
+{
+    importPercent = percent;
+    importButton.setInterceptsMouseClicks (importing == 0, false);   // not disabled: that would dim the number
+    importButton.setButtonText (importing == 0 ? "Import folder" : "Importing " + juce::String (percent) + "%");
+    layoutContent();
 }
 
 bool BrowserPanel::isInterestedInFileDrag (const juce::StringArray& files)
@@ -1023,33 +1048,16 @@ void BrowserPanel::filesDropped (const juce::StringArray& files, int, int)
 void BrowserPanel::startImports (juce::Array<juce::File> folders)
 {
     folders.removeIf ([] (const juce::File& f) { return ! f.isDirectory(); });
-    if (folders.size() == 1) { startImport (folders[0]); return; }
     if (folders.isEmpty()) return;
-    confirm (*this, "Import " + juce::String (folders.size()) + " banks?",
-             "Each folder becomes its own bank, named after the folder.", "Import", [this, folders]
-    {
-        juce::Component::SafePointer<BrowserPanel> safe (this);
-        pool.addJob ([this, safe, folders]
-        {
-            juce::StringArray lines;
-            juce::String lastId;
-            for (auto& f : folders)
-            {
-                auto name = cleanBankName (f.getFileName());
-                auto r = importFolder (f, name, lib);
-                lines.add (importSummary (name, r));
-                if (r.bankId.isNotEmpty()) lastId = r.bankId;
-            }
-            lib.ensureIds();
-        auto c = std::make_shared<const Catalog> (buildCatalog (lib, sbIndex));
-            juce::MessageManager::callAsync ([safe, c, lines, lastId]
-            {
-                if (safe == nullptr) return;
-                safe->catalogReady (c, lastId);
-                showMessage (*safe, "Banks imported", lines.joinIntoString ("\n\n"));
-            });
-        });
-    });
+    juce::StringArray names;
+    for (auto& f : folders) names.add (cleanBankName (f.getFileName()));
+    if (folders.size() == 1)
+        askText (*this, "Import bank", "Name for the bank from \"" + folders[0].getFileName() + "\":", names[0], "Import",
+                 [this, folders] (juce::String name) { runImports (folders, { name }); });
+    else
+        confirm (*this, "Import " + juce::String (folders.size()) + " banks?",
+                 "Each folder becomes its own bank, named after the folder.", "Import",
+                 [this, folders, names] { runImports (folders, names); });
 }
 
 void BrowserPanel::bankMenu (int i, juce::PopupMenu::Options placement)
@@ -1531,7 +1539,7 @@ void BrowserPanel::updateSettingsPage()
 
 bool BrowserPanel::isBusy() const
 {
-    return dropHighlight || choosing || isDragAndDropActive() || juce::ModalComponentManager::getInstance()->getNumModalComponents() > 0;
+    return dropHighlight || choosing || importing > 0 || isDragAndDropActive() || juce::ModalComponentManager::getInstance()->getNumModalComponents() > 0;
 }
 
 void BrowserPanel::paint (juce::Graphics& g)
@@ -1550,8 +1558,10 @@ void BrowserPanel::paint (juce::Graphics& g)
 
 void BrowserPanel::paintOverChildren (juce::Graphics& g)
 {
-    if (! dropHighlight) return;
     g.setColour (Palette::current().accent);
+    if (importing > 0)
+        g.fillRect (0, kToolsHeight - 2, juce::roundToInt ((float) getWidth() * (float) importPercent / 100.0f), 2);
+    if (! dropHighlight) return;
     g.drawRect (getLocalBounds().toFloat(), 1.25f);
 }
 

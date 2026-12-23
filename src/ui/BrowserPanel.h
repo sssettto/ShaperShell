@@ -38,7 +38,7 @@ namespace ui
         std::function<void()> onSettingsChanged;           // e.g. the drawer moved to the other side
         const ShellSettings& settings() const { return shellSettings; }
         void showSettings (bool);
-        bool isBusy() const;                                // a menu, dialog or folder chooser is up
+        bool isBusy() const;                                // a menu, dialog or folder chooser is up, or an import is running
         bool isTyping() const { return search.hasKeyboardFocus (false); }
 
         void step (int delta);
@@ -93,8 +93,10 @@ namespace ui
         void updateChainTooltip();
         void toggleFavourite (const CatalogEntry*);
         void chooseImportFolder();
-        void startImport (const juce::File& folder);
         void startImports (juce::Array<juce::File> folders);
+        void runImports (juce::Array<juce::File> folders, juce::StringArray names);
+        void showImportProgress (int percent);
+        int importing = 0, importPercent = 0;
         void bankMenu (int bankIndex, juce::PopupMenu::Options);
         void saveCurrentToBank();
         void saveCurrent();
