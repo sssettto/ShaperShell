@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ShaperShell</title>
+<meta name="description" content="A preset drawer for ShaperBox 3.">
+<meta name="theme-color" content="#eef1ef">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%2324381a'/><path d='M4 24C11 24 12 8 17 8v16C22 24 23 13 28 13' fill='none' stroke='%23eef1ef' stroke-width='2.4'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@75..125,300..600&family=Monsieur+La+Doulaise&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <div class="air">
+    <div id="sky" aria-hidden="true"><span class="ghost">shell</span></div>
+    <div class="page">
+      <header>
+        <h1>ShaperShell</h1>
+        <p class="lead">A preset drawer for ShaperBox 3.</p>
+        <p class="needs">You need your own copy of ShaperBox 3, installed and activated. It’s sold separately by Cableguys.</p>
+        <p>I made this to get through the preset packs I’d collected. It’s a plugin: load it in your DAW where you’d normally load ShaperBox. Your ShaperBox opens inside it, with a drawer of presets that slides over the right edge, or the left if you prefer. The editor itself stays just as it is.</p>
+      </header>
+
+      <figure>
+        <div class="window">
+          <img class="editor" src="shaperbox.webp" width="2600" height="1586" alt="ShaperBox 3’s own editor, with a preset called Tunnel Bloom loaded.">
+          <img class="drawer" src="drawer.webp" width="948" height="1857" alt="ShaperShell’s drawer, open over the right edge of ShaperBox. It has a search box, buttons for each bank, and a list of presets with hearts for favourites and coloured dots for the modules each one uses.">
+        </div>
+      </figure>
+
+      <section class="downloads" aria-label="Downloads">
+        <div data-download="mac">
+          <h2>Mac</h2><span class="status">Not ready yet</span>
+          <p class="small">macOS 13 or later, Apple silicon. AU and VST3.</p>
+        </div>
+        <div data-download="win">
+          <h2>Windows</h2><span class="status">Not ready yet</span>
+          <p class="small">VST3 only. Experimental: I haven’t tested it with ShaperBox on a Windows PC yet.</p>
+        </div>
+        <p class="small pending">When they’re ready, they’ll be here and on <a href="https://github.com/sssettto/ShaperShell/releases">GitHub</a>.</p>
+      </section>
+    </div>
+  </div>
+
+  <div class="ground">
+    <div class="page">
+      <section class="note">
+        <div>
+          <h2>Bring your packs in</h2>
+          <p>Drop in a folder of <code>.fst</code>, <code>.fxp</code>, <code>.vstpreset</code> or <code>.aupreset</code> files and it becomes a bank.</p>
+          <p>On Mac, imports go into <code>~/Music/ShaperShell</code>. Your original files and ShaperBox’s library stay untouched. You can export a bank as <code>.fxp</code> files.</p>
+        </div>
+        <div class="crop banks"><img src="drawer-tall.webp" width="948" height="2280" alt="" loading="lazy"></div>
+      </section>
+
+      <section class="note">
+        <div>
+          <h2>Find something</h2>
+          <p>Search across all your banks and ShaperBox’s own presets, or shuffle through a list without repeats. Heart the ones you like.</p>
+          <p>The coloured dots show which modules a preset uses, in the same colours as ShaperBox’s tabs.</p>
+        </div>
+        <div class="crop list"><img src="drawer-tall.webp" width="948" height="2280" alt="" loading="lazy"></div>
+      </section>
+
+      <section class="note">
+        <div>
+          <h2>Random Chain</h2>
+          <p>It borrows modules from different presets and puts them together. Some combinations work better than others, and you can go back to earlier ones.</p>
+        </div>
+        <div class="crop chain"><img src="drawer-tall.webp" width="948" height="2280" alt="" loading="lazy"></div>
+      </section>
+
+      <footer>
+        <p>If something breaks, <a href="https://github.com/sssettto/ShaperShell/issues">tell me on GitHub</a>. You can <a href="https://github.com/sssettto/ShaperShell">read the code</a> there too.</p>
+        <p class="small">ShaperShell is independent and isn’t affiliated with Cableguys. ShaperBox 3, pictured at the top, is theirs.</p>
+      </footer>
+    </div>
+  </div>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

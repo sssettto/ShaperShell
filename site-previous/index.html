@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ShaperShell</title>
+<meta name="description" content="A plugin for getting through your ShaperBox 3 presets.">
+<meta name="theme-color" content="#eef1ef">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%231b1f1c'/><path d='M4 24C11 24 12 8 17 8v16C22 24 23 13 28 13' fill='none' stroke='%23eef1ef' stroke-width='2.4'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@75..125,300..600&family=Monsieur+La+Doulaise&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="fog" aria-hidden="true"></div>
+<main>
+  <header>
+    <h1>ShaperShell<span aria-hidden="true">Shell</span></h1>
+    <p class="lead">A preset drawer for ShaperBox 3.</p>
+    <p>I made this to get through the preset packs I’d collected. ShaperShell opens your copy of ShaperBox and adds a drawer on either side. The editor stays just as it is.</p>
+    <p class="need">Requires ShaperBox 3, installed and activated. Sold separately by Cableguys.</p>
+  </header>
+
+  <section class="downloads">
+    <h2>Downloads</h2>
+    <div data-download="mac"><b>Mac</b><span>Not ready yet</span>
+      <p>macOS 13 or later · Apple silicon · AU and VST3</p>
+    </div>
+    <div data-download="win"><b>Windows</b><span>Not ready yet</span>
+      <p>VST3 only · Experimental. I haven’t tested it with ShaperBox on a Windows PC yet.</p>
+    </div>
+  </section>
+
+  <figure>
+    <img src="drawer.png" width="632" height="1520" alt="The drawer: a search box, buttons for each bank, and a list of presets with hearts for favourites and coloured dots for the modules each one uses.">
+  </figure>
+
+  <section class="notes">
+    <h2>In the drawer</h2>
+    <p>Drop in a folder of <code>.fst</code>, <code>.fxp</code>, <code>.vstpreset</code> or <code>.aupreset</code> files. Search across all your banks and ShaperBox’s own presets, or shuffle through a list without repeats. Heart the ones you like.</p>
+    <p>Random Chain borrows modules from different presets and puts them together. Some combinations work better than others. You can always step back.</p>
+    <p>On Mac, imports go into <code>~/Music/ShaperShell</code>. Your original files and ShaperBox’s library stay untouched. You can export a bank as <code>.fxp</code> files.</p>
+  </section>
+
+  <footer>
+    <p>If something breaks, <a href="https://github.com/sssettto/ShaperShell/issues">tell me on GitHub</a>. The <a href="https://github.com/sssettto/ShaperShell">code</a> is there too.</p>
+    ShaperShell is independent and isn’t affiliated with Cableguys.
+  </footer>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
