@@ -4,19 +4,21 @@ cd "$(dirname "$0")/.."
 fail() { echo "$*" >&2; exit 1; }
 sign=()
 suffix="-LOCAL-ONLY"
-case ${1:-} in
+mode=${1:-}
+case $mode in
   local) ;;
+  unsigned) suffix="" ;;
   release)
     : "${DEVELOPER_ID:?Set the certificate name suffix including (TEAMID)}"
     : "${NOTARY_PROFILE:?Set the notarytool Keychain profile}"
     sign=(--sign "Developer ID Installer: $DEVELOPER_ID" --timestamp)
     suffix=""
     ;;
-  *) fail "Usage: $0 local|release" ;;
+  *) fail "Usage: $0 local|unsigned|release" ;;
 esac
 
 build=${BUILD_DIR:-build}
-if [[ $1 == release ]]; then
+if [[ $mode != local ]]; then
     grep -qx 'SHAPERSHELL_INSTALL_AFTER_BUILD:BOOL=OFF' "$build/CMakeCache.txt" ||
         fail "Configure with -DSHAPERSHELL_INSTALL_AFTER_BUILD=OFF first"
     cmake --build "$build" --config Release --target ShaperShell_AU ShaperShell_VST3
@@ -37,7 +39,7 @@ component() {
     ditto --norsrc --noextattr "$src/$format/$name" "$bundle"
     [[ $(plutil -extract CFBundleShortVersionString raw "$bundle/Contents/Info.plist") == "$version" ]] || fail "Rebuild $format for $version"
     lipo "$bundle/Contents/MacOS/Unbox" -verify_arch arm64
-    if [[ -z $suffix ]]; then
+    if [[ $mode == release ]]; then
         codesign --force --options runtime --timestamp --sign "Developer ID Application: $DEVELOPER_ID" "$bundle"
     fi
     codesign --verify --strict "$bundle"
@@ -66,7 +68,7 @@ installer -showChoicesXML -pkg "$pkg" -target CurrentUserHomeDirectory > "$tmp/c
 for format in AU VST3; do
     grep -Fq "#$format.pkg" "$tmp/choices.plist" || fail "Inactive package: $format"
 done
-if [[ $1 == release ]]; then
+if [[ $mode == release ]]; then
     pkgutil --check-signature "$pkg"
     xcrun notarytool submit "$pkg" --keychain-profile "$NOTARY_PROFILE" --wait --no-progress --output-format plist > "$tmp/result.plist"
     plutil -p "$tmp/result.plist"

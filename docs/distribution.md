@@ -1,8 +1,9 @@
 # Unbox for macOS
 
-Ship one Developer ID signed and notarized installer for Apple silicon on
-macOS 13 or later. The current project version is a development version.
-Packages marked LOCAL-ONLY are unsigned installer rehearsals. Never publish them.
+Ship one installer for Apple silicon on macOS 13 or later. For now it is
+unsigned: a Developer ID certificate would show the maintainer's legal name.
+macOS blocks it until the user allows it, so the download page must say how.
+Packages marked LOCAL-ONLY are installer rehearsals. Never publish them.
 
 ## Installing and updating
 
@@ -36,12 +37,28 @@ cmake --build "$BUILD_DIR" --config Release --target ShaperShell_AU ShaperShell_
 scripts/package-macos.sh local
 ```
 
-Both modes stage copies, check arm64 and version, disable bundle relocation,
+All modes stage copies, check arm64 and version, disable bundle relocation,
 expand the finished package, compare both bundles, verify code signatures and
 check the current-user installation domain and choices. The AU and VST3 have
 distinct package receipts. Keep their package IDs stable across updates.
 
+## Unsigned release
+
+Settle the licences for Unbox and JUCE, update the CMake project version, and
+commit. Then, with the build tree configured as above:
+
+```bash
+export BUILD_DIR=build/distribution
+scripts/package-macos.sh unsigned
+```
+
+This builds the plug-ins and writes the package and its SHA-256 file. Nothing is
+published. Before publishing, download the package through a browser on a
+Mac that has never had Unbox, and follow the download page's own instructions.
+
 ## One-time Apple setup
+
+Only needed for a signed release.
 
 1. [Enrol in the Apple Developer Program](https://developer.apple.com/programs/enroll/).
    Decide whose identity should appear on the signature before enrolling.
@@ -52,7 +69,7 @@ distinct package receipts. Keep their package IDs stable across updates.
    Use the Apple account, team ID and an app-specific password when prompted.
    Keep credentials and private keys out of the repository and chat.
 
-## Public release
+## Signed release
 
 First agree on licensing for Unbox and JUCE, review bundled assets,
 finish the manual Live checks in [gate results](gate-results.md), update the
