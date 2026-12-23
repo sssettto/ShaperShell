@@ -159,7 +159,12 @@ BrowserPanel::BrowserPanel (PluginProcessor& p, juce::File dataRoot, bool scanSh
         else select (Source::Sub, sourceIndex, j);
     };
 
-    banks.onMenu = [this] (int i) { if (catalog != nullptr && i < (int) catalog->banks.size()) bankMenu (i); };
+    banks.onMenu = [this] (int i, juce::Point<int> screenPosition)
+    {
+        if (catalog != nullptr && i >= 0 && i < (int) catalog->banks.size())
+            bankMenu (i, juce::PopupMenu::Options().withTargetComponent (banks)
+                                                   .withTargetScreenArea (juce::Rectangle<int>().withPosition (screenPosition)));
+    };
     randomButton.onClick = [this] { pickRandom(); };
     list.setWantsKeyboardFocus (true);
     list.onLoad = [this] (int row) { load (row, LoadSource::Row); };
@@ -196,7 +201,10 @@ BrowserPanel::BrowserPanel (PluginProcessor& p, juce::File dataRoot, bool scanSh
     revertButton.onClick = [this] { revertCurrent(); };
     undoButton.onClick = [this] { undoLoad(); };
     newPresetButton.onClick = [this] { prepareNewPreset(); };
-    bankActions.onClick = [this] { if (viewedBank()) bankMenu (sourceIndex); };
+    bankActions.onClick = [this]
+    {
+        if (viewedBank()) bankMenu (sourceIndex, juce::PopupMenu::Options().withTargetComponent (bankActions));
+    };
     addAndMakeVisible (favouriteButton);
     favouriteButton.onClick = [this] { toggleFavourite (currentEntry()); };
     currentButton.onClick = [this] { revealCurrent(); };
@@ -1031,7 +1039,7 @@ void BrowserPanel::filesDropped (const juce::StringArray& files, int, int)
     });
 }
 
-void BrowserPanel::bankMenu (int i)
+void BrowserPanel::bankMenu (int i, juce::PopupMenu::Options placement)
 {
     auto bank = catalog->banks[(size_t) i];
     const int n = (int) catalog->banks.size();
@@ -1045,7 +1053,7 @@ void BrowserPanel::bankMenu (int i)
     m.addSeparator();
     m.addItem (5, juce::String::fromUTF8 ("Move to Trash…"));
     juce::Component::SafePointer<BrowserPanel> safe (this);
-    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (bankActions.isShowing() ? (juce::Component*) &bankActions : &banks), [safe, bank, i] (int r)
+    m.showMenuAsync (placement, [safe, bank, i] (int r)
     {
         if (safe == nullptr || r == 0) return;
         auto& self = *safe;

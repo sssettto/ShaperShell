@@ -22,7 +22,8 @@ namespace shapershell::ui
         int getSelected() const { return selected; }
         int heightForWidth (int width) const;
 
-        std::function<void (int)> onClick, onMenu;
+        std::function<void (int)> onClick;
+        std::function<void (int, juce::Point<int>)> onMenu;  // chip index and screen position
 
         int titleHeight = 24;   // more when the title row holds buttons
         int dropChipCount = 0;

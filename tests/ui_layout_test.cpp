@@ -273,11 +273,12 @@ TEST_CASE ("the quick filters fit the drawer on one line")
 
 namespace
 {
-    juce::MouseEvent pointerAt (juce::Component& component, int x, int y, bool dragged = false)
+    juce::MouseEvent pointerAt (juce::Component& component, int x, int y, bool dragged = false,
+                                juce::ModifierKeys mods = juce::ModifierKeys::leftButtonModifier)
     {
         juce::Point<float> pt ((float) x, (float) y);
         return { juce::Desktop::getInstance().getMainMouseSource(), pt,
-                 juce::ModifierKeys::leftButtonModifier, 1, 0, 0, 0, 0,
+                 mods, 1, 0, 0, 0, 0,
                  &component, &component, {}, pt, {}, 1, dragged };
     }
 }
@@ -299,6 +300,17 @@ TEST_CASE ("chip activation requires a click on the original target")
     chips.mouseDown (first);
     chips.mouseUp (first);
     REQUIRE (clicks == std::vector<int> { 0 });
+
+    chips.setTopLeftPosition (120, 240);
+    int target = -1;
+    juce::Point<int> anchor;
+    chips.onMenu = [&] (int i, juce::Point<int> screen) { target = i; anchor = screen; };
+    const auto right = pointerAt (chips, 28, 39, false, juce::ModifierKeys::rightButtonModifier);
+    chips.mouseDown (right);
+    chips.mouseUp (right);
+    REQUIRE (target == 0);
+    REQUIRE (anchor == chips.localPointToGlobal (juce::Point<int> (28, 39)));
+    REQUIRE (clicks.size() == 1);
 }
 
 TEST_CASE ("moving between a name, a heart and another row cancels the press")

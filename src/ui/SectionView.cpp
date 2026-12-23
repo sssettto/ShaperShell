@@ -127,7 +127,7 @@ void SectionView::mouseUp (const juce::MouseEvent& e)
     hover = i;
     repaint();
     if (! activate) return;
-    if (e.mods.isPopupMenu()) { if (onMenu) onMenu (i); }
+    if (e.mods.isPopupMenu()) { if (onMenu) onMenu (i, e.getScreenPosition()); }
     else if (onClick) onClick (i);
 }
 
