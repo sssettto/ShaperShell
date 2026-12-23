@@ -776,6 +776,17 @@ static int uiSnap (const juce::StringArray& a)
                 button->onClick();
                 std::cout << proc.getShellSetting ("chainRecipe").toString() << std::endl;
             }
+    if (juce::SystemStats::getEnvironmentVariable ("SHAPERSHELL_SNAPSHOT_CHAIN_MENU", {}) == "1")
+    {
+        for (auto* child : panel.getChildren())
+            if (auto* button = dynamic_cast<juce::Button*> (child); button != nullptr && button->getName().startsWith ("Where random"))
+                button->onClick();
+        auto& desktop = juce::Desktop::getInstance();
+        if (desktop.getNumComponents() == 0) return 1;
+        const auto result = saveSnapshot (*desktop.getComponent (desktop.getNumComponents() - 1), a[0]);
+        juce::PopupMenu::dismissAllActiveMenus();
+        return result;
+    }
     if (section == "drawer" || section.startsWith ("drawer:"))
     {
         drawer.setOpen (open);
@@ -867,6 +878,43 @@ static int chains (const juce::StringArray& a)
     for (auto& [module, presets] : chainModules (catalog, all))
         std::cout << module << " " << presets.size() << "\n";
 
+    ChainHabits habits;
+    ChainCache cache ({});   // never saved
+    auto t0 = juce::Time::getMillisecondCounterHiRes();
+    for (const auto& bank : catalog.banks)
+        for (int i : bank.entries)
+        {
+            habits.learn (cache.modulesOf (catalog.entries[(size_t) i].file));
+        }
+    std::cout << "learned " << habits.chainsLearned() << " chains in " << juce::Time::getMillisecondCounterHiRes() - t0 << " ms\n";
+    for (int level = 0; level < wildnessNames().size(); ++level)
+    {
+        juce::Random r (level + 1);
+        std::map<juce::String, int> uses;
+        int length = 0, timeFirst = 0, compressorLast = 0;
+        constexpr int samples = 20000;
+        juce::StringArray examples;
+        juce::StringArray modules;
+        for (auto& [module, presets] : chainModules (catalog, all)) modules.add (module);
+        for (int n = 0; n < samples; ++n)
+        {
+            const auto w = (Wildness) level;
+            const int size = habits.pickLength (w, r);
+            auto picked = habits.pickModules (modules, size, w, r);
+            picked.removeRange (size, picked.size());
+            const auto order = habits.order (picked, w, r);
+            length += size;
+            for (auto& m : order) ++uses[m];
+            timeFirst += order[0] == "time";
+            compressorLast += order[size - 1] == "dynamics";
+            if (n < 6) examples.add (order.joinIntoString (">"));
+        }
+        auto percent = [] (int x) { return juce::String (juce::roundToInt (100.0 * x / samples)) + "%"; };
+        std::cout << wildnessNames()[level] << ": length " << juce::String ((double) length / samples, 1) << ", starts with time "
+                  << percent (timeFirst) << ", compressor last " << percent (compressorLast) << "\n  uses";
+        for (auto& [m, k] : uses) std::cout << " " << m << " " << percent (k);
+        std::cout << "\n  " << examples.joinIntoString ("  ") << "\n";
+    }
     ChainWorkshop workshop;
     host::HostedShaperBox box;
     juce::String error;
@@ -878,7 +926,7 @@ static int chains (const juce::StringArray& a)
     for (int n = 0; n < count; ++n)
     {
         const auto t = juce::Time::getMillisecondCounterHiRes();
-        const auto chain = workshop.build (catalog, all, format, rng);
+        const auto chain = workshop.build (catalog, all, format, habits, (Wildness) (n % 4), rng);
         const auto ms = juce::Time::getMillisecondCounterHiRes() - t;
         total += ms; slowest = juce::jmax (slowest, ms);
         const bool loaded = ! chain.state.isEmpty() && box.setPresetBlob (chain.state);

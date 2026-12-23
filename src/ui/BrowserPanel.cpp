@@ -50,7 +50,8 @@ void BrowserPanel::CollectionHeading::paint (juce::Graphics& g)
 
 BrowserPanel::BrowserPanel (PluginProcessor& p, juce::File dataRoot, bool scanShaperBox)
     : proc (p), lib (dataRoot.getChildFile ("Banks")), lists (dataRoot),
-      shellSettings (dataRoot.getChildFile ("settings.json"))
+      shellSettings (dataRoot.getChildFile ("settings.json")),
+      chainCache (dataRoot.getChildFile ("chain-cache.json"))
 {
     setLookAndFeel (&lookAndFeel);
     addMouseListener (this, true);
@@ -210,6 +211,7 @@ BrowserPanel::~BrowserPanel()
 {
     removeMouseListener (this);
     stopTimer();
+    closing = true;
     pool.removeAllJobs (true, -1);
     chooser.reset();
     setLookAndFeel (nullptr);
@@ -251,6 +253,7 @@ void BrowserPanel::catalogReady (std::shared_ptr<const Catalog> c, juce::String 
     catalog = std::move (c);
     loading = false;
     lists.rekey (catalog->aliases);
+    learnHabits();
     restoreBaseline();
 
     auto bankIndex = [this] (const juce::String& id)
@@ -581,9 +584,10 @@ juce::String BrowserPanel::newChainName()
 
 void BrowserPanel::makeChain()
 {
-    if (catalog == nullptr || ! proc.shaperBox().isLoaded()) return;
+    if (catalog == nullptr || habits == nullptr || ! proc.shaperBox().isLoaded()) return;
     const auto name = newChainName();
-    const auto chain = workshop.build (*catalog, chainEntries(), proc.shaperBox().format(), chainRandom, name);
+    const auto chain = workshop.build (*catalog, chainEntries(), proc.shaperBox().format(), *habits,
+                                       shellSettings.chainWildness(), chainRandom, name);
     const auto previous = proc.currentPresetId();
     const auto id = "chain:" + juce::Uuid().toDashedString();
     if (chain.state.isEmpty() || ! loadSound (chain.state, id, name))
@@ -609,6 +613,11 @@ void BrowserPanel::chainMenu()
     menu.setLookAndFeel (&lookAndFeel);
     const auto chosen = shellSettings.chainBanks();
     juce::StringArray ids;
+    constexpr int kWildness = 10000;
+    menu.addSectionHeader ("Wildness");
+    for (int i = 0; i < wildnessNames().size(); ++i)
+        menu.addItem (kWildness + i, wildnessNames()[i], true, i == (int) shellSettings.chainWildness());
+    menu.addSeparator();
     menu.addSectionHeader ("Take modules from");
     bool any = false;
     juce::PopupMenu banksMenu;
@@ -626,7 +635,8 @@ void BrowserPanel::chainMenu()
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&chainMenuButton), [safe, ids] (int result)
     {
         if (! safe || result <= 0) return;
-        if (result == 1) safe->shellSettings.setChainBanks ({});
+        if (result >= kWildness) safe->shellSettings.setChainWildness ((Wildness) (result - kWildness));
+        else if (result == 1) safe->shellSettings.setChainBanks ({});
         else
         {
             auto picked = safe->shellSettings.chainBanks();
@@ -646,8 +656,36 @@ void BrowserPanel::updateChainTooltip()
     if (catalog != nullptr)
         for (const auto& bank : catalog->banks)
             if (shellSettings.chainBanks().contains (bank.bankId)) names.add (bank.label);
+    if (habits == nullptr)
+    {
+        chainButton.setTooltip (juce::String::fromUTF8 ("Learning how your banks build their chains…"));
+        return;
+    }
     chainButton.setTooltip ("Build a new sound from random modules in "
-                            + (names.isEmpty() ? juce::String ("the list you're viewing") : names.joinIntoString (", ")));
+                            + (names.isEmpty() ? juce::String ("the list you're viewing") : names.joinIntoString (", "))
+                            + "\nWildness: " + wildnessNames()[(int) shellSettings.chainWildness()]);
+}
+
+void BrowserPanel::learnHabits()
+{
+    juce::Component::SafePointer<BrowserPanel> safe (this);
+    pool.addJob ([this, safe, c = catalog]
+    {
+        auto result = std::make_shared<ChainHabits>();
+        for (const auto& bank : c->banks)
+            for (int i : bank.entries)
+            {
+                if (closing) { chainCache.save(); return; }   // carry on from here next time
+                result->learn (chainCache.modulesOf (c->entries[(size_t) i].file));
+            }
+        chainCache.save();
+        juce::MessageManager::callAsync ([safe, result]
+        {
+            if (! safe) return;
+            safe->habits = result;
+            safe->updateFooter();
+        });
+    });
 }
 
 void BrowserPanel::load (int row, LoadSource sourceOfLoad, int historyIndex)
@@ -815,7 +853,7 @@ void BrowserPanel::updateFooter()
     const bool chain = proc.currentPresetId().startsWith ("chain:");
     currentButton.setTooltip (currentButton.getButtonText() + (canReveal ? "\nShow in preset list" : "")
                               + (chain ? "\nRandom chain\n" + proc.getShellSetting ("chainRecipe").toString() : juce::String()));
-    chainButton.setEnabled (proc.shaperBox().isLoaded() && catalog != nullptr);
+    chainButton.setEnabled (proc.shaperBox().isLoaded() && habits != nullptr);
     chainMenuButton.setEnabled (catalog != nullptr);
     updateChainTooltip();
     currentButton.setColour (juce::TextButton::textColourOffId, edited ? Palette::current().accent : Palette::current().chipText);

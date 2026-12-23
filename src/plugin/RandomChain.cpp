@@ -11,9 +11,10 @@ juce::String moduleName (const juce::String& id)
 }
 
 RandomChain ChainWorkshop::build (const Catalog& catalog, const std::vector<int>& entries,
-                                  host::PluginFormat format, juce::Random& rng, const juce::String& name)
+                                  host::PluginFormat format, const ChainHabits& habits, Wildness wildness,
+                                  juce::Random& rng, const juce::String& name)
 {
-    const auto plan = planChain (catalog, entries, rng);
+    const auto plan = planChain (catalog, entries, habits, wildness, rng);
     if (plan.slots.empty()) return {};
     if (! box.isLoaded() || box.format() != format)
     {
@@ -23,10 +24,11 @@ RandomChain ChainWorkshop::build (const Catalog& catalog, const std::vector<int>
     }
 
     RandomChain chain;
-    std::vector<ChainPart> parts;
+    struct Found { ChainPart part; juce::String source; };
+    std::map<juce::String, Found> found;
     for (const auto& slot : plan.slots)
     {
-        if (parts.size() == plan.size) break;
+        if (found.size() == plan.size) break;
         for (int i : slot.candidates)
         {
             const auto& entry = catalog.entries[(size_t) i];
@@ -35,10 +37,18 @@ RandomChain ChainWorkshop::build (const Catalog& catalog, const std::vector<int>
             auto state = host::unwrapFromShaperBox (box.getState(), format);
             // Skip a module that is switched off, or that the library lists but the preset lacks.
             if (! activeModules (state).contains (slot.module)) continue;
-            parts.push_back ({ slot.module, entry.name, std::move (state) });
-            chain.recipe.add (moduleName (slot.module) + juce::String::fromUTF8 (" \xc2\xb7 ") + entry.origin + " / " + entry.name);
+            found[slot.module] = { { slot.module, entry.name, std::move (state) }, entry.origin + " / " + entry.name };
             break;
         }
+    }
+    // Ordered last, so a spare that stood in for another module gets a sensible place too.
+    juce::StringArray modules;
+    for (const auto& [module, f] : found) modules.add (module);
+    std::vector<ChainPart> parts;
+    for (const auto& module : habits.order (modules, wildness, rng))
+    {
+        parts.push_back (found[module].part);
+        chain.recipe.add (moduleName (module) + juce::String::fromUTF8 (" \xc2\xb7 ") + found[module].source);
     }
     if (parts.size() >= 2) chain.state = assembleChain (blank, parts, name);
     return chain;

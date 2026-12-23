@@ -1,5 +1,6 @@
 #pragma once
 #include "Catalog.h"
+#include "ChainHabits.h"
 
 namespace shapershell
 {
@@ -16,11 +17,10 @@ namespace shapershell
 
     struct ChainPlan
     {
-        std::vector<ChainSlot> slots;   // every usable module, in random order
+        std::vector<ChainSlot> slots;   // every usable module, the ones to use first; not in chain order
         size_t size = 0;                // how many the chain should have; the rest are spares
     };
 
-    // Picks 2–5 different modules in a random order. The module is chosen before the preset, so
-    // a module few presets use comes up as often as a common one. Empty with fewer than two modules.
-    ChainPlan planChain (const Catalog&, const std::vector<int>& entries, juce::Random&);
+    // Chooses the modules for a chain and presets to take them from. Empty with fewer than two modules.
+    ChainPlan planChain (const Catalog&, const std::vector<int>& entries, const ChainHabits&, Wildness, juce::Random&);
 }

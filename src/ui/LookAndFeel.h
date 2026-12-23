@@ -21,6 +21,7 @@ namespace shapershell::ui
         void drawPopupMenuBackground (juce::Graphics&, int, int) override;
         void drawPopupMenuItemWithOptions (juce::Graphics&, const juce::Rectangle<int>&, bool,
                                            const juce::PopupMenu::Item&, const juce::PopupMenu::Options&) override;
+        void drawPopupMenuSectionHeader (juce::Graphics&, const juce::Rectangle<int>&, const juce::String&) override;
         void fillTextEditorBackground (juce::Graphics&, int, int, juce::TextEditor&) override;
         void drawTextEditorOutline (juce::Graphics&, int, int, juce::TextEditor&) override;
         void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&, bool over, bool down) override;

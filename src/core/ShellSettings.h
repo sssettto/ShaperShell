@@ -1,5 +1,5 @@
 #pragma once
-#include <juce_core/juce_core.h>
+#include "ChainHabits.h"
 
 namespace shapershell
 {
@@ -20,6 +20,9 @@ namespace shapershell
         bool sectionsPinned() const { return pinned; }
         void setSectionsPinned (bool);
 
+        Wildness chainWildness() const { return wildness; }
+        void setChainWildness (Wildness);
+
         // Banks a random chain takes modules from; empty means the list being viewed.
         const juce::StringArray& chainBanks() const { return banks; }
         void setChainBanks (juce::StringArray bankIds);
@@ -31,5 +34,6 @@ namespace shapershell
         DrawerSide side = DrawerSide::Left;
         juce::StringArray banks;
         bool pinned = false;
+        Wildness wildness = Wildness::Balanced;
     };
 }

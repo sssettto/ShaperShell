@@ -516,7 +516,7 @@ TEST_CASE ("random chains skip modules that are switched off", "[shaperbox]")
     juce::Random rng (11);
     for (int i = 0; i < 25; ++i)
     {
-        const auto chain = workshop.build (catalog, all, host::PluginFormat::AU, rng);
+        const auto chain = workshop.build (catalog, all, host::PluginFormat::AU, {}, Wildness::Chaotic, rng);
         auto modules = chainOrder (chain.state);   // empty if no chain could be built
         modules.sort (false);
         REQUIRE (modules.joinIntoString (",") == "crush,volume");
@@ -524,5 +524,5 @@ TEST_CASE ("random chains skip modules that are switched off", "[shaperbox]")
         for (const auto& line : chain.recipe) REQUIRE (line.endsWith ("Good"));
     }
     // Nothing usable: no chain, rather than one with dead modules.
-    REQUIRE (workshop.build (catalog, { 1 }, host::PluginFormat::AU, rng).state.isEmpty());
+    REQUIRE (workshop.build (catalog, { 1 }, host::PluginFormat::AU, {}, Wildness::Chaotic, rng).state.isEmpty());
 }

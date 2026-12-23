@@ -14,8 +14,10 @@ editor as-is. Next to it is a browser that:
 - keeps favourites and recently used presets across all banks
 - shuffles through each distinct preset in the current list once before repeating, without scrolling.
   Use the curved arrows beside the dice to revisit earlier picks or move forward again
-- builds random chains: 2–5 modules in a random order, each from a random preset in
-  the list you're viewing, or in the banks you tick from the arrow beside the button. Each gets a
+- builds random chains: 2–6 modules, each from a random preset in
+  the list you're viewing, or in the banks you tick from the arrow beside the button. It
+  learns which modules your banks use, which go together and what order they go in, and a
+  wildness setting, from Safe to Chaotic, decides how closely it sticks to that. Each gets a
   name like "Silent Glacier". Hover it to see where each module came from; the curved arrows go
   back to earlier chains
 - exports a bank as a folder of `.fxp` files

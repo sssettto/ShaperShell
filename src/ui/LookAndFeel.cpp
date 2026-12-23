@@ -143,6 +143,13 @@ void ShellLookAndFeel::drawPopupMenuItemWithOptions (juce::Graphics& g, const ju
     }
 }
 
+void ShellLookAndFeel::drawPopupMenuSectionHeader (juce::Graphics& g, const juce::Rectangle<int>& area, const juce::String& name)
+{
+    g.setColour (Palette::current().groupText);
+    g.setFont (type::group());
+    g.drawText (name.toUpperCase(), area.withTrimmedLeft (kBrowserInset - getPopupMenuBorderSize()), juce::Justification::centredLeft);
+}
+
 void ShellLookAndFeel::fillTextEditorBackground (juce::Graphics& g, int, int, juce::TextEditor& editor)
 {
     g.setColour (editor.findColour (juce::TextEditor::backgroundColourId));

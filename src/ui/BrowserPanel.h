@@ -142,6 +142,11 @@ namespace ui
         int auditionIndex = -1;
         ChainWorkshop workshop;
         juce::Random chainRandom;
+        // Learned from the banks on the background thread after each catalog build.
+        void learnHabits();
+        std::shared_ptr<const ChainHabits> habits;
+        ChainCache chainCache;                          // background thread only
+        std::atomic<bool> closing { false };
         std::optional<unsigned> randomRevision;
         SbIndex sbIndex;                       // background thread only
         bool migrationChecked = false;         // background thread only

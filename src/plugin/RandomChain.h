@@ -1,6 +1,7 @@
 #pragma once
 #include "host/HostedShaperBox.h"
 #include "core/Catalog.h"
+#include "core/ChainHabits.h"
 
 namespace shapershell
 {
@@ -17,8 +18,8 @@ namespace shapershell
     {
     public:
         // Uses modules from these entries only. No state if fewer than two modules could be used.
-        RandomChain build (const Catalog&, const std::vector<int>& entries, host::PluginFormat, juce::Random&,
-                           const juce::String& name = "Random chain");
+        RandomChain build (const Catalog&, const std::vector<int>& entries, host::PluginFormat, const ChainHabits&,
+                           Wildness, juce::Random&, const juce::String& name = "Random chain");
 
     private:
         host::HostedShaperBox box;

@@ -41,7 +41,9 @@ TEST_CASE ("two instances don't undo each other's settings")
     ShellSettings a (file), b (file);
     a.setChainBanks ({ "one", "two" });
     b.setDrawerSide (DrawerSide::Right);
+    a.setChainWildness (Wildness::Wild);
     ShellSettings c (file);
+    REQUIRE (c.chainWildness() == Wildness::Wild);
     REQUIRE (c.chainBanks() == juce::StringArray ({ "one", "two" }));
     REQUIRE (c.drawerSide() == DrawerSide::Right);
 }
