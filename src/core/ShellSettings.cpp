@@ -11,8 +11,8 @@ void ShellSettings::load()
 {
     const auto v = juce::JSON::parse (file.loadFileAsString());
     if (! v.isObject()) return;
-    if (v["drawerSide"].toString() == "right") side = DrawerSide::Right;
-    else side = DrawerSide::Left;
+    if (v["drawerSide"].toString() == "left") side = DrawerSide::Left;
+    else side = DrawerSide::Right;
     pinned = (bool) v["sectionsPinned"];
     const int level = wildnessNames().indexOf (v["chainWildness"].toString());
     wildness = level < 0 ? Wildness::Balanced : (Wildness) level;

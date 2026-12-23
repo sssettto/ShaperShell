@@ -31,7 +31,7 @@ namespace shapershell
         void load();
         void save() const;
         juce::File file;
-        DrawerSide side = DrawerSide::Left;
+        DrawerSide side = DrawerSide::Right;   // leaves ShaperBox's module tabs and drawing tools in view
         juce::StringArray banks;
         bool pinned = false;
         Wildness wildness = Wildness::Balanced;
