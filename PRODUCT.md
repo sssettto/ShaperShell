@@ -48,11 +48,11 @@ Facts the site must keep true:
 - Mac: macOS 13 or later, Apple silicon, AU and VST3.
 - Windows: VST3 only, experimental, and not yet tested with ShaperBox on a Windows PC.
 - Neither installer is ready. The page must not suggest otherwise. Download links go in the `downloads` line at the top of `site/app.js`, and both the "Not ready yet" and the download-button states need designing.
-- There is no licence yet, so never call the project open source.
+- The code is public to read, but all rights are reserved, so never call the project open source. JUCE is used under its free Starter licence: under $20,000 a year from Unbox, donations included.
 
 Terminology: drawer, bank, preset, Shaper, Random Chain, favourites. Say "Shapers", not "modules" or "effects": it is ShaperBox's own word. The code still says modules.
 
-Undecided: licence, release date, price, and whether the Google Fonts are hosted with the site.
+Undecided: release date, price, and whether the Google Fonts are hosted with the site.
 
 ## Brand Commitments
 

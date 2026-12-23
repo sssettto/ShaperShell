@@ -31,6 +31,24 @@ trap 'rm -rf "$tmp"' EXIT
 version=$(awk '/^project\(ShaperShell VERSION / {print $3}' CMakeLists.txt)
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Missing project version"
 
+# Notices for the code JUCE compiles into the plug-ins. They have to travel with them.
+juce=$(sed -n 's/^JUCE_SOURCE_DIR:STATIC=//p' "$build/CMakeCache.txt")/modules
+notices="$tmp/Third-party notices.txt"
+notice() { printf '\n==== %s ====\n\n' "$1"; cat "$juce/$2"; }
+{
+    echo "Unbox is made with JUCE (juce.com). These parts of it are other people's work."
+    echo "This software is based in part on the work of the Independent JPEG Group."
+    notice "VST 3 SDK" juce_audio_processors_headless/format_types/VST3_SDK/LICENSE.txt
+    notice "AudioUnitSDK" juce_audio_plugin_client/AU/AudioUnitSDK/LICENSE.txt
+    notice "HarfBuzz" juce_graphics/fonts/harfbuzz/COPYING
+    notice "SheenBidi" juce_graphics/unicode/sheenbidi/LICENSE
+    notice "LunaSVG" juce_graphics/drawables/lunasvg/LICENSE
+    notice "PlutoVG" juce_graphics/drawables/lunasvg/plutovg/LICENSE
+    notice "libpng" juce_graphics/image_formats/pnglib/LICENSE
+    notice "libwebp" juce_graphics/image_formats/libwebp/COPYING
+    notice "zlib" juce_core/zip/zlib/LICENSE
+} > "$notices"
+
 component() {
     local format=$1 folder=$2 ext=$3 id=$4
     local root="$tmp/$format" name="Unbox.$ext"
@@ -39,8 +57,12 @@ component() {
     ditto --norsrc --noextattr "$src/$format/$name" "$bundle"
     [[ $(plutil -extract CFBundleShortVersionString raw "$bundle/Contents/Info.plist") == "$version" ]] || fail "Rebuild $format for $version"
     lipo "$bundle/Contents/MacOS/Unbox" -verify_arch arm64
+    mkdir -p "$bundle/Contents/Resources"
+    cp "$notices" "$bundle/Contents/Resources/"
     if [[ $mode == release ]]; then
         codesign --force --options runtime --timestamp --sign "Developer ID Application: $DEVELOPER_ID" "$bundle"
+    else
+        codesign --force --sign - "$bundle"
     fi
     codesign --verify --strict "$bundle"
     pkgbuild --analyze --root "$root" "$plist"

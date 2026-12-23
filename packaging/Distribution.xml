@@ -3,12 +3,14 @@
   <title>Unbox</title>
   <welcome file="Welcome.html"/>
   <conclusion file="Finish.html"/>
-  <options customize="never" require-scripts="false" hostArchitectures="arm64"/>
+  <options customize="always" require-scripts="false" hostArchitectures="arm64"/>
   <domains enable_anywhere="false" enable_currentUserHome="true" enable_localSystem="false"/>
   <volume-check><allowed-os-versions><os-version min="13.0"/></allowed-os-versions></volume-check>
-  <choices-outline><line choice="plugins"/></choices-outline>
-  <choice id="plugins" title="Unbox AU and VST3">
+  <choices-outline><line choice="au"/><line choice="vst3"/></choices-outline>
+  <choice id="au" title="Audio Unit (AU)" start_selected="true" description="For Logic Pro, GarageBand and other DAWs that use Audio Units. Needs the AU version of ShaperBox 3.">
     <pkg-ref id="com.seto.shapershell.au"/>
+  </choice>
+  <choice id="vst3" title="VST3" start_selected="true" description="For Cubase, Bitwig Studio and other DAWs that use VST3. Needs the VST3 version of ShaperBox 3. Ableton Live can use either format.">
     <pkg-ref id="com.seto.shapershell.vst3"/>
   </choice>
   <pkg-ref id="com.seto.shapershell.au">AU.pkg</pkg-ref>

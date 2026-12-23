@@ -11,7 +11,8 @@ Packages marked LOCAL-ONLY are installer rehearsals. Never publish them.
    The Unbox AU loads the ShaperBox AU. The VST3 looks for
    `/Library/Audio/Plug-Ins/VST3/ShaperBox 3.vst3`.
 2. Save your work and quit audio applications. Double-click the released
-   Unbox package and follow macOS Installer.
+   Unbox package and follow macOS Installer. AU and VST3 are both ticked; untick
+   one if you don't need it. That doesn't remove a copy you already have.
 3. Reopen your DAW and search for Unbox under audio effects. If necessary,
    enable the desired format and rescan plug-ins. Run the DAW natively on Apple silicon.
 
@@ -42,10 +43,13 @@ expand the finished package, compare both bundles, verify code signatures and
 check the current-user installation domain and choices. The AU and VST3 have
 distinct package receipts. Keep their package IDs stable across updates.
 
+Unbox uses JUCE under its Starter licence, which has a yearly income limit. The
+script adds the notices for the code JUCE includes to both bundles. When JUCE is
+updated, check that its list in the script still matches what gets compiled in.
+
 ## Unsigned release
 
-Settle the licences for Unbox and JUCE, update the CMake project version, and
-commit. Then, with the build tree configured as above:
+Update the CMake project version and commit. Then, with the build tree configured as above:
 
 ```bash
 export BUILD_DIR=build/distribution
@@ -71,7 +75,7 @@ Only needed for a signed release.
 
 ## Signed release
 
-First agree on licensing for Unbox and JUCE, review bundled assets,
+First review bundled assets,
 finish the manual Live checks in [gate results](gate-results.md), update the
 CMake project version, and test the exact release revision. Use a clean build
 tree configured as above. The following command builds, signs, and **uploads

@@ -69,6 +69,14 @@ Tests tagged `[shaperbox]` load the installed ShaperBox. Some tests use presets 
 banks, which aren't in this repo; they're skipped unless those files are in
 `tests/fixtures/private`.
 
+## Licence
+
+Copyright © 2026 seto. All rights reserved. You're welcome to read the code, but please ask
+before you reuse it.
+
+Unbox is made with [JUCE](https://juce.com), under the JUCE Starter licence. The installed plugins
+carry the notices for the other code JUCE includes, in `Contents/Resources`.
+
 ## Layout
 
 - `src/core`: preset extraction, bank library, importer, export, ShaperBox library index
