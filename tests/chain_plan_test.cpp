@@ -30,19 +30,21 @@ TEST_CASE ("a random chain has 2-5 different modules, each from a listed preset 
     for (int n = 0; n < 500; ++n)
     {
         auto plan = planChain (c, { 0, 1, 2 }, rng);   // preset 3 isn't in the list
-        sizes.insert (plan.size());
+        sizes.insert (plan.size);
+        REQUIRE (plan.slots.size() == 7);   // the spares are there too
         std::set<juce::String> modules;
-        for (auto& slot : plan)
+        for (auto& slot : plan.slots)
         {
             REQUIRE (modules.insert (slot.module).second);
             REQUIRE_FALSE (slot.candidates.empty());
+            REQUIRE (std::set<int> (slot.candidates.begin(), slot.candidates.end()).size() == slot.candidates.size());
             for (int i : slot.candidates)
             {
                 REQUIRE (i != 3);
                 REQUIRE (c.entries[(size_t) i].modules.contains (slot.module == "dynamics" ? "compressor" : slot.module));
             }
         }
-        first.insert (plan.front().module);
+        first.insert (plan.slots.front().module);
     }
     REQUIRE (sizes == std::set<size_t> { 2, 3, 4, 5 });
     REQUIRE (first.size() == 7);   // any module can lead
@@ -58,20 +60,23 @@ TEST_CASE ("a module only one preset uses comes up about as often as a common on
     juce::Random rng (3);
     int pitch = 0, volume = 0;
     for (int n = 0; n < 2000; ++n)
-        for (auto& slot : planChain (c, all, rng))
+    {
+        const auto plan = planChain (c, all, rng);
+        for (size_t i = 0; i < plan.size; ++i)
         {
-            pitch += slot.module == "pitch";
-            volume += slot.module == "volume";
+            pitch += plan.slots[i].module == "pitch";
+            volume += plan.slots[i].module == "volume";
         }
+    }
     REQUIRE (std::abs (pitch - volume) < 200);
 }
 
 TEST_CASE ("no chain without two sound-shaping modules to combine")
 {
     juce::Random rng (1);
-    REQUIRE (planChain (library ({}), {}, rng).empty());
-    REQUIRE (planChain (library ({ { "volume" }, { "volume", "oscilloscope" }, { "empty" } }), { 0, 1, 2 }, rng).empty());
-    REQUIRE (planChain (library ({ { "volume" }, { "time" } }), { 0, 1 }, rng).size() == 2);
+    REQUIRE (planChain (library ({}), {}, rng).slots.empty());
+    REQUIRE (planChain (library ({ { "volume" }, { "volume", "oscilloscope" }, { "empty" } }), { 0, 1, 2 }, rng).slots.empty());
+    REQUIRE (planChain (library ({ { "volume" }, { "time" } }), { 0, 1 }, rng).size == 2);
 }
 
 // ShaperBox keeps "user waves" in nine slots on the preset, not in the module. A shape linked to a

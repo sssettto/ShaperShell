@@ -12,22 +12,23 @@ std::map<juce::String, std::vector<int>> chainModules (const Catalog& catalog, c
     return found;
 }
 
-std::vector<ChainSlot> planChain (const Catalog& catalog, const std::vector<int>& entries, juce::Random& rng)
+ChainPlan planChain (const Catalog& catalog, const std::vector<int>& entries, juce::Random& rng)
 {
-    const auto found = chainModules (catalog, entries);
+    auto found = chainModules (catalog, entries);
     if (found.size() < 2) return {};
-    std::vector<ChainSlot> slots;
-    for (const auto& [module, presets] : found)
+    ChainPlan plan;
+    for (auto& [module, presets] : found)
     {
-        ChainSlot slot { module, {} };
-        // A few tries each, in case a preset's file is missing or damaged.
-        for (int n = 0; n < 3; ++n)
-            slot.candidates.push_back (presets[(size_t) rng.nextInt ((int) presets.size())]);
-        slots.push_back (std::move (slot));
+        // A few to try, in case a preset has the module switched off or its file is damaged.
+        const size_t tries = juce::jmin (presets.size(), (size_t) 8);
+        for (size_t n = 0; n < tries; ++n)
+            std::swap (presets[n], presets[n + (size_t) rng.nextInt ((int) (presets.size() - n))]);
+        presets.resize (tries);
+        plan.slots.push_back ({ module, std::move (presets) });
     }
-    for (int i = (int) slots.size(); --i > 0;)
-        std::swap (slots[(size_t) i], slots[(size_t) rng.nextInt (i + 1)]);
-    slots.resize (juce::jmin (slots.size(), (size_t) (2 + rng.nextInt (4))));
-    return slots;
+    for (int i = (int) plan.slots.size(); --i > 0;)
+        std::swap (plan.slots[(size_t) i], plan.slots[(size_t) rng.nextInt (i + 1)]);
+    plan.size = juce::jmin (plan.slots.size(), (size_t) (2 + rng.nextInt (4)));
+    return plan;
 }
 }

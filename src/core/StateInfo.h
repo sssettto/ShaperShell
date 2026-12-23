@@ -23,4 +23,6 @@ namespace shapershell
     juce::MemoryBlock assembleChain (const juce::MemoryBlock& blank, const std::vector<ChainPart>& parts,
                                      const juce::String& name = "Random chain");
     juce::StringArray chainOrder (const juce::MemoryBlock&);
+    // The same, without modules that are in the chain but switched off.
+    juce::StringArray activeModules (const juce::MemoryBlock&);
 }

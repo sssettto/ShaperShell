@@ -78,7 +78,7 @@ namespace
     }
 }
 
-juce::StringArray chainOrder (const juce::MemoryBlock& blob)
+static juce::StringArray modulesInOrder (const juce::MemoryBlock& blob, bool onlyActive)
 {
     auto root = decode (blob);
     auto states = moduleStates (root);
@@ -88,11 +88,14 @@ juce::StringArray chainOrder (const juce::MemoryBlock& blob)
         const auto index = (size_t) (int) slot.getProperty ("value", -1);
         if (index >= states.size()) return {};
         const auto& node = states[index];
-        if ((bool) field (node, "VISIBLE")["value"])
+        if ((bool) field (node, "VISIBLE")["value"] && (! onlyActive || (bool) field (node, "on")["value"]))
             order.add (node["id"].toString());
     }
     return order;
 }
+
+juce::StringArray chainOrder (const juce::MemoryBlock& blob) { return modulesInOrder (blob, false); }
+juce::StringArray activeModules (const juce::MemoryBlock& blob) { return modulesInOrder (blob, true); }
 
 juce::MemoryBlock assembleChain (const juce::MemoryBlock& blank, const std::vector<ChainPart>& parts,
                                  const juce::String& name)

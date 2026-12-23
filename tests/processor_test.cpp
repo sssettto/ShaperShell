@@ -313,6 +313,27 @@ TEST_CASE("Generated chain preserves module order and settings in both ShaperBox
     }
 }
 
+// The preset with these modules in its chain, switched on or off.
+static juce::MemoryBlock withModules (const juce::MemoryBlock& state, const juce::StringArray& on, const juce::StringArray& off)
+{
+    auto tree = testutil::decodeBlob (state);
+    auto set = [&tree] (const juce::String& id, bool active)
+    {
+        auto module = tree.getChildWithProperty ("id", id);
+        module.getChildWithProperty ("id", "VISIBLE").setProperty ("value", true, nullptr);
+        module.getChildWithProperty ("id", "on").setProperty ("value", active, nullptr);
+    };
+    for (const auto& id : on) set (id, true);
+    for (const auto& id : off) set (id, false);
+    juce::MemoryOutputStream out;
+    out.write ("#zip#\0", 6);
+    {
+        juce::GZIPCompressorOutputStream compressed (out);
+        tree.writeToStream (compressed);
+    }
+    return out.getMemoryBlock();
+}
+
 TEST_CASE ("Random chain builds from the list or ticked banks, and the arrows keep every chain", "[shaperbox]")
 {
     juce::ScopedJuceInitialiser_GUI gui;
@@ -321,7 +342,10 @@ TEST_CASE ("Random chain builds from the list or ticked banks, and the arrows ke
     {
         const auto bank = temp.dir.getChildFile ("Banks/" + id);
         REQUIRE (bank.createDirectory().wasOk());
-        REQUIRE (testutil::fixtures().getChildFile ("state.dat").copyFileTo (bank.getChildFile ("sound.sbstate")));
+        juce::MemoryBlock fixture;
+        REQUIRE (testutil::fixtures().getChildFile ("state.dat").loadFileAsData (fixture));
+        const auto state = withModules (fixture, { "time", "volume", "crush" }, {});
+        REQUIRE (bank.getChildFile ("sound.sbstate").replaceWithData (state.getData(), state.getSize()));
         REQUIRE (bank.getChildFile ("bank.json").replaceWithText (
             "{\"imported\":\"2025-01-01T12:00:00Z\",\"presets\":[{\"id\":\"" + id + "1\",\"name\":\"" + id
             + " sound\",\"file\":\"sound.sbstate\",\"modules\":[" + modules + "]}]}"));
@@ -459,4 +483,46 @@ TEST_CASE ("Pinned sections stay put while the list scrolls, and the setting app
     REQUIRE (top (*quick) == start);
     view->setViewPosition (0, 200);
     REQUIRE (top (*quick) == start - 200);
+}
+
+#include "plugin/RandomChain.h"
+
+TEST_CASE ("random chains skip modules that are switched off", "[shaperbox]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    testutil::TempDir temp;
+    juce::MemoryBlock fixture;
+    REQUIRE (testutil::fixtures().getChildFile ("state.dat").loadFileAsData (fixture));
+    Catalog catalog;
+    std::vector<int> all;
+    auto addPreset = [&] (const juce::String& name, const juce::StringArray& on, const juce::StringArray& off)
+    {
+        auto listed = on;
+        listed.addArray (off);
+        CatalogEntry e;
+        e.name = name;
+        e.origin = "Test";
+        e.modules = listed;
+        e.file = temp.dir.getChildFile (name + ".sbstate");
+        const auto state = withModules (fixture, on, off);
+        REQUIRE (e.file.replaceWithData (state.getData(), state.getSize()));
+        all.push_back ((int) catalog.entries.size());
+        catalog.entries.push_back (e);
+    };
+    addPreset ("Good", { "volume", "crush" }, {});
+    addPreset ("Off", {}, { "volume", "crush", "pan", "width", "drive" });
+
+    ChainWorkshop workshop;
+    juce::Random rng (11);
+    for (int i = 0; i < 25; ++i)
+    {
+        const auto chain = workshop.build (catalog, all, host::PluginFormat::AU, rng);
+        auto modules = chainOrder (chain.state);   // empty if no chain could be built
+        modules.sort (false);
+        REQUIRE (modules.joinIntoString (",") == "crush,volume");
+        REQUIRE (chain.recipe.size() == 2);
+        for (const auto& line : chain.recipe) REQUIRE (line.endsWith ("Good"));
+    }
+    // Nothing usable: no chain, rather than one with dead modules.
+    REQUIRE (workshop.build (catalog, { 1 }, host::PluginFormat::AU, rng).state.isEmpty());
 }

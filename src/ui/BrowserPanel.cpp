@@ -589,7 +589,7 @@ void BrowserPanel::makeChain()
     if (chain.state.isEmpty() || ! loadSound (chain.state, id, name))
     {
         showMessage (*this, "Couldn't make a random chain",
-                     "It needs presets that use at least two different modules. Try a bigger list, or choose banks from the arrow beside Random chain.");
+                     "It needs presets with at least two different modules switched on. Try a bigger list, or choose banks from the arrow beside Random chain.");
         return;
     }
     const auto recipe = chain.recipe.joinIntoString ("\n");
