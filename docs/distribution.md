@@ -1,65 +1,81 @@
-# Installing ShaperShell: findings
+# ShaperShell for macOS
 
-**Status: undecided. Nothing here has been built.** Findings from 22 December 2026.
+Ship one Developer ID signed and notarized installer for Apple silicon on
+macOS 13 or later. The current project version is a development version.
+Packages marked LOCAL-ONLY are unsigned installer rehearsals. Never publish them.
 
-The goal is an install with no dragging files into plugin folders. The expected audience is strangers who find ShaperShell online.
+## Installing and updating
 
-## Recommendation
+1. Install and activate Cableguys ShaperBox 3 with its AU and VST3 in the default locations.
+   The ShaperShell AU loads the ShaperBox AU. The VST3 looks for
+   `/Library/Audio/Plug-Ins/VST3/ShaperBox 3.vst3`.
+2. Save your work and quit audio applications. Double-click the released
+   ShaperShell package and follow macOS Installer.
+3. Reopen your DAW and search for ShaperShell under audio effects. If necessary,
+   enable the desired format and rescan plug-ins. Run the DAW natively on Apple silicon.
 
-1. **Free beta.** Offer a Terminal line and an unapproved installer with instructions for getting past the macOS warning.
-2. **V1.** Join the Apple Developer Program and make an Apple-approved (signed and notarized) installer the main download. Keep the Terminal line as an extra.
+Updates use the same installer. Each account installs its own copy. The installer
+contains no installation scripts and does not check for a ShaperBox licence.
+It explains the prerequisite before installation.
 
-The beta shows whether people want ShaperShell, and whether it works on other Macs, before any money is spent. The installer carries over: V1 adds signing and notarization.
+To uninstall, quit audio applications and remove just these bundles via Finder
+using **Go → Go to Folder**. Leave `~/Music/ShaperShell` in place to keep your data.
 
-## Options
+- `~/Library/Audio/Plug-Ins/Components/ShaperShell.component`
+- `~/Library/Audio/Plug-Ins/VST3/ShaperShell.vst3`
 
-| | What users do | Cost | Main problem |
-|---|---|---|---|
-| Terminal line | Paste one line | Free | Strangers are right to distrust pasted commands |
-| Unapproved installer (`.pkg`) | Get past a macOS warning, then click through | Free | The warning looks like malware |
-| Approved installer (`.pkg`) | Double-click and click through | $99 a year | The signer's name is public |
-| Homebrew | Run one command | Free | Needs Homebrew, and its rules exclude unapproved software |
+## Maintainer rehearsal
 
-### Terminal line
+Use a separate Xcode build tree so packaging never replaces the plug-ins
+in the developer's account. Run from the repository root.
 
-A script would check for ShaperBox 3, download the latest release, copy the AU and VST3 into `~/Library/Audio/Plug-Ins`, and confirm the result. Running it again would update. An uninstall option would leave `~/Music/ShaperShell` alone.
+```bash
+export BUILD_DIR=build/distribution
+cmake -S . -B "$BUILD_DIR" -G Xcode -DSHAPERSHELL_INSTALL_AFTER_BUILD=OFF
+cmake --build "$BUILD_DIR" --config Release --target ShaperShell_AU ShaperShell_VST3
+scripts/package-macos.sh local
+```
 
-It needs no password, because it installs for the current user only. Files downloaded with `curl` don't get the quarantine mark that triggers the macOS warning.
+Both modes stage copies, check arm64 and version, disable bundle relocation,
+expand the finished package, compare both bundles, verify code signatures and
+check the current-user installation domain and choices. The AU and VST3 have
+distinct package receipts. Keep their package IDs stable across updates.
 
-### Unapproved installer
+## One-time Apple setup
 
-Building a `.pkg` is free. macOS blocks it when it is downloaded in a browser. The user has to try to open it, then go to System Settings > Privacy & Security, click **Open Anyway** and authenticate. The button is available for [about an hour](https://support.apple.com/en-us/102445) after the attempt. This repeats for each new version downloaded.
+1. [Enrol in the Apple Developer Program](https://developer.apple.com/programs/enroll/).
+   Decide whose identity should appear on the signature before enrolling.
+2. On the signing Mac, create [Developer ID certificates](https://developer.apple.com/help/account/certificates/create-developer-id-certificates)
+   for **Application** (plug-ins) and **Installer** (package) under the same team.
+   Confirm both have private keys in Keychain Access.
+3. Run `xcrun notarytool store-credentials ShaperShell` interactively in Terminal.
+   Use the Apple account, team ID and an app-specific password when prompted.
+   Keep credentials and private keys out of the repository and chat.
 
-macOS 15 [removed the Control-click shortcut](https://developer.apple.com/news/?id=saqachfa) that used to skip this. A disk image or a small installer app would be blocked in the same way.
+## Public release
 
-### Approved installer
+First agree on licensing for ShaperShell and JUCE, review bundled assets,
+finish the manual Live checks in [gate results](gate-results.md), update the
+CMake project version, and test the exact release revision. Use a clean build
+tree configured as above. The following command builds, signs, and **uploads
+the package to Apple** for [notarization](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow).
+It does not publish a download.
 
-This needs a paid Apple Developer Program membership.
+```bash
+export BUILD_DIR=build/distribution
+export DEVELOPER_ID='Exact certificate holder name (TEAMID)'
+export NOTARY_PROFILE=ShaperShell
+scripts/package-macos.sh release
+```
 
-- [Fee waivers](https://developer.apple.com/help/account/membership/fee-waivers/) are only for nonprofits, accredited schools and government bodies. Individuals and single-person businesses don't qualify.
-- An individual [enrols under their legal name](https://developer.apple.com/help/account/membership/program-enrollment/), and the signature on the installer carries that name.
-- Showing a company name means enrolling as an organisation. That needs a legal entity, such as an LLC, and a D-U-N-S number. Sole proprietors enrol as individuals.
+After acceptance the script staples and validates the ticket and runs a
+Gatekeeper install assessment. For a rejection, use the printed submission ID
+with `xcrun notarytool log ID --keychain-profile ShaperShell`. Only use the
+package and SHA-256 file printed or generated by a successful run.
 
-### Homebrew
-
-Homebrew planned to [disable casks that fail Gatekeeper in September 2026](https://brew.sh/2026/06/11/homebrew-6.0.0/). An unapproved ShaperShell would need its own tap and a workaround, so this isn't worth doing before V1.
-
-## Needed for any option
-
-- **A licence.** The repo has none. JUCE is available under the AGPLv3 or JUCE's commercial licence. AGPLv3 fits a public repo and requires sharing the source under the same terms.
-- **A Release build.** Development so far has used Debug builds. Release needs the full tests, Audio Unit validation and a check in Ableton.
-- **A decision on Intel Macs.** The build is Apple silicon only. A universal build is possible, but there is no Intel Mac to test on.
-- **The feature branch merged into `main`,** so a download link and the released version match.
-- **A trial on a Mac that has never had ShaperShell,** including one without ShaperBox 3.
-
-## Open questions
-
-- Is it acceptable for the signer's legal name to be public? If not, the choices are an organisation account or staying with the free options.
-- Which licence?
-- Support Intel Macs, and label them untested?
-
-## Check before relying on this
-
-- Apple's enrolment pages describe the name shown in the App Store. That a Developer ID signature also shows the legal name is from general knowledge, not a page checked here.
-- The `curl` behaviour hasn't been tried with ShaperShell on another Mac.
-- Fees and macOS rules change. Check Apple's pages again before V1.
+Before publishing, download the signed package through a browser on a clean
+test Mac. Test offline installation, both formats in a native DAW, the missing
+ShaperBox message, an upgrade with existing banks and favourites, and removal.
+Check the installed signatures and run `auval -v aumf SpSh Seto`. Test loading
+ShaperBox and generating chains with the signed builds. Record results before
+tagging the matching source revision and publishing the package and checksum.

@@ -1,3 +1,5 @@
+option(SHAPERSHELL_INSTALL_AFTER_BUILD "Copy plug-ins into the current account after building" ON)
+
 juce_add_plugin(ShaperShell
     COMPANY_NAME "seto"
     PRODUCT_NAME "ShaperShell"
@@ -12,7 +14,7 @@ juce_add_plugin(ShaperShell
     AU_MAIN_TYPE kAudioUnitType_MusicEffect
     VST3_CATEGORIES Fx
     EDITOR_WANTS_KEYBOARD_FOCUS TRUE
-    COPY_PLUGIN_AFTER_BUILD TRUE)
+    COPY_PLUGIN_AFTER_BUILD ${SHAPERSHELL_INSTALL_AFTER_BUILD})
 
 # The plugin's own code, shared with the tests and sbprobe (INTERFACE: compiled per consumer).
 add_library(shapershell_plugin_logic INTERFACE)

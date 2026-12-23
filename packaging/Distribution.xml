@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+  <title>ShaperShell</title>
+  <welcome file="Welcome.html"/>
+  <conclusion file="Finish.html"/>
+  <options customize="never" require-scripts="false" hostArchitectures="arm64"/>
+  <domains enable_anywhere="false" enable_currentUserHome="true" enable_localSystem="false"/>
+  <volume-check><allowed-os-versions><os-version min="13.0"/></allowed-os-versions></volume-check>
+  <choices-outline><line choice="plugins"/></choices-outline>
+  <choice id="plugins" title="ShaperShell AU and VST3">
+    <pkg-ref id="com.seto.shapershell.au"/>
+    <pkg-ref id="com.seto.shapershell.vst3"/>
+  </choice>
+  <pkg-ref id="com.seto.shapershell.au">AU.pkg</pkg-ref>
+  <pkg-ref id="com.seto.shapershell.vst3">VST3.pkg</pkg-ref>
+</installer-gui-script>

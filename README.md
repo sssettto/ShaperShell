@@ -34,6 +34,10 @@ change any part of ShaperBox. It reads ShaperBox's preset library but never writ
 
 **Not affiliated with or endorsed by Cableguys.** ShaperBox is a product of Cableguys.
 
+## macOS installer
+
+See [installation, updates and packaging](docs/distribution.md). The installer is in testing.
+
 ## Building
 
 Requirements: macOS 13 or later on Apple silicon, Xcode, CMake 3.25 or later, ShaperBox 3.
