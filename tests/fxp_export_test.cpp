@@ -109,3 +109,17 @@ TEST_CASE("the installed ShaperBox reports 3.6.3, and the BIOSPHERE bank exports
     REQUIRE (originals.size() == 50);
     REQUIRE (exported == originals);
 }
+
+TEST_CASE ("an export names the presets it couldn't write")
+{
+    testutil::TempDir t;
+    auto lib = makeLib (t.dir.getChildFile ("lib"));
+    const auto id = lib.createBank ("X", {});
+    lib.addPreset (id, "Here", juce::MemoryBlock ("x", 1), {});
+    const auto gone = lib.addPreset (id, "Gone", juce::MemoryBlock ("y", 1), {});
+    REQUIRE (lib.findPreset (gone)->file.deleteFile());
+    juce::StringArray failed;
+    const auto folder = exportBank (lib, id, t.dir.getChildFile ("export"), 1, &failed);
+    REQUIRE (folder.getNumberOfChildFiles (juce::File::findFiles, "*.fxp") == 1);
+    REQUIRE (failed == juce::StringArray { "Gone" });
+}

@@ -276,8 +276,13 @@ void BrowserPanel::catalogReady (std::shared_ptr<const Catalog> c, juce::String 
         select (Source::Bank, bankIndex (selectBankId));
     else if (first)
         restoreSection (proc.getShellSetting ("lastSection").toString());
+    else if (keepBank.isNotEmpty() && bankIndex (keepBank) < 0)
+        select (Source::All);
     else if (keepBank.isNotEmpty())
-        bankIndex (keepBank) >= 0 ? select (Source::Bank, bankIndex (keepBank)) : select (Source::All);
+    {
+        sourceIndex = bankIndex (keepBank);   // keeps the search and the place in the list
+        showList();
+    }
     else
     {
         if (source == Source::Category || source == Source::Sub)
@@ -636,8 +641,9 @@ void BrowserPanel::continueChain (std::shared_ptr<Generation> job)
         juce::MessageManager::callAsync ([safe, job, more]
         {
             if (! safe) return;
-            // Never replace a sound the user chose while this request was running.
-            const bool valid = safe->catalog == job->catalog && safe->proc.presetRevision() == job->revision;
+            // Never replace a sound the user chose while this request was running. The job keeps
+            // its own catalogue, so a refresh or a bank change meanwhile doesn't matter.
+            const bool valid = safe->proc.presetRevision() == job->revision;
             if (valid && more && safe->workshop.convert (job->draft, safe->proc.shaperBox().format()))
             {
                 safe->continueChain (job);
@@ -1025,7 +1031,7 @@ void BrowserPanel::filesDropped (const juce::StringArray& files, int, int)
                 auto name = cleanBankName (f.getFileName());
                 auto r = importFolder (f, name, lib);
                 lines.add (importSummary (name, r));
-                lastId = r.bankId;
+                if (r.bankId.isNotEmpty()) lastId = r.bankId;
             }
             lib.ensureIds();
         auto c = std::make_shared<const Catalog> (buildCatalog (lib, sbIndex));
@@ -1062,11 +1068,11 @@ void BrowserPanel::bankMenu (int i, juce::PopupMenu::Options placement)
         {
             case 1:
                 askText (self, "Rename bank", {}, bank.label, "Rename", [safe, id] (juce::String name)
-                { if (safe) safe->runInBackground ([id, name] (BankLibrary& l) { l.renameBank (id, name); }); });
+                { if (safe) safe->changeLibrary ([id, name] (BankLibrary& l) { return l.renameBank (id, name); }, "Couldn't rename the bank."); });
                 break;
             case 2:
             case 3:
-                self.runInBackground ([id, i, r] (BankLibrary& l) { l.moveBank (id, r == 2 ? i - 1 : i + 1); });
+                self.changeLibrary ([id, i, r] (BankLibrary& l) { return l.moveBank (id, r == 2 ? i - 1 : i + 1); }, "Couldn't move the bank.");
                 break;
             case 4:
             {
@@ -1083,13 +1089,18 @@ void BrowserPanel::bankMenu (int i, juce::PopupMenu::Options placement)
                     safe->runInBackground ([safe, id, label, dest, bundle] (BankLibrary& l)
                     {
                         auto v = shaperBoxFxVersion (bundle);
-                        auto folder = exportBank (l, id, dest, v != 0 ? v : kFallbackFxVersion);
-                        juce::MessageManager::callAsync ([safe, folder, label]
+                        juce::StringArray failed;
+                        auto folder = exportBank (l, id, dest, v != 0 ? v : kFallbackFxVersion, &failed);
+                        juce::MessageManager::callAsync ([safe, folder, label, failed]
                         {
                             if (safe == nullptr) return;
                             if (folder == juce::File()) { showMessage (*safe, "Export failed", "Couldn't write the " + label + " folder there."); return; }
                             folder.revealToUser();
-                            showMessage (*safe, "Bank exported", label + " was exported as .fxp files to\n" + folder.getFullPathName());
+                            if (failed.isEmpty())
+                                showMessage (*safe, "Bank exported", label + " was exported as .fxp files to\n" + folder.getFullPathName());
+                            else
+                                showMessage (*safe, "Some presets weren't exported", "These presets of " + label + " couldn't be written to\n"
+                                             + folder.getFullPathName() + "\n\n" + failed.joinIntoString ("\n"));
                         });
                     });
                 });
@@ -1100,7 +1111,7 @@ void BrowserPanel::bankMenu (int i, juce::PopupMenu::Options placement)
                          "Its " + juce::String ((int) bank.entries.size()) + " presets go to the macOS Trash, so you can put them back from there. "
                          "Projects that use them keep working.",
                          "Move to Trash", [safe, id]
-                { if (safe) safe->runInBackground ([id] (BankLibrary& l) { l.trashBank (id); }); });
+                { if (safe) safe->changeLibrary ([id] (BankLibrary& l) { return l.trashBank (id); }, "Couldn't move the bank to the Trash."); });
                 break;
             default: break;
         }

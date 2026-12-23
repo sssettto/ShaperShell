@@ -125,3 +125,15 @@ Still pending in Live's floating editor during looping playback: generate a
 chain, inspect its recipe, edit it, generate again and Undo to recover the edit.
 Repeat after closing and reopening the editor and after saving and reopening
 the set. The automation could only interact with Live's main window.
+
+## Delay compensation
+
+ShaperBox adds a delay that depends on the preset. In a sample of 127 bank presets (VST3,
+44.1 kHz) it was 16 samples for 117 and 1,074 to 2,644 samples for the other ten. ShaperShell
+used to report none, so tracks using it played late. It now follows ShaperBox's figure as it
+changes, and delays bypassed audio to match. Tested in both hosted formats, not yet in Live.
+
+This is ShaperBox's processing delay, not the delays a Time wave makes on purpose. With only
+Time left on, all 136 sampled presets that use it reported 16 samples, whatever their wave. The larger
+figures came mostly from Pitch: all nine sampled presets using it were high, and switching it off
+brought them back to 16. The other two were a Reverb preset and one with no single cause.

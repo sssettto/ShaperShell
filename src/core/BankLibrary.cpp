@@ -119,8 +119,8 @@ juce::String BankLibrary::createBank (const juce::String& displayName, const juc
     const juce::ScopedLock lock (libraryLock);
     auto name = toNFC (displayName).trim();
     if (name.isEmpty()) return {};
-    juce::StringArray taken;
-    for (auto& b : banks()) taken.add (b.displayName);
+    juce::StringArray taken, order;
+    for (auto& b : banks()) { taken.add (b.displayName); order.add (b.id); }
     auto unique = name;
     for (int n = 2; taken.contains (unique); ++n)
         unique = name + " " + juce::String (n);
@@ -135,7 +135,6 @@ juce::String BankLibrary::createBank (const juce::String& displayName, const juc
     obj->setProperty ("presets", juce::Array<juce::var>());
     if (! writeJson (dir.getChildFile (kBankJson), juce::var (obj))) return {};
 
-    auto order = toStrings (readJson (rootDir.getChildFile (kOrderJson)));
     order.add (dir.getFileName());
     writeJson (rootDir.getChildFile (kOrderJson), toVar (order));
     return dir.getFileName();
@@ -165,7 +164,9 @@ juce::String BankLibrary::addPreset (const juce::String& bankId, const juce::Str
     p->setProperty ("modules", toVar (modules));
     p->setProperty ("key", juce::MD5 (blob.getData(), blob.getSize()).toHexString());
     list->insert (index < 0 ? list->size() : juce::jmin (index, list->size()), juce::var (p));
-    return writeJson (jf, j) ? id : juce::String();
+    if (writeJson (jf, j)) return id;
+    file.deleteFile();   // written just above, and nothing refers to it
+    return {};
 }
 
 bool BankLibrary::renameBank (const juce::String& bankId, const juce::String& newName)
@@ -351,10 +352,10 @@ bool BankLibrary::trashPreset (const juce::String& bank, const juce::String& id)
     if (i < 0) return false;
     auto entry = array->getReference (i);
     auto state = file.getSiblingFile (entry.getProperty ("file", {}).toString());
-    if (! state.existsAsFile() || ! state.hasFileExtension ("sbstate")) return false;
+    if (! state.hasFileExtension ("sbstate")) return false;
     array->remove (i);
     if (! writeJson (file, model)) return false;
-    if (trashFn (state)) return true;
+    if (! state.existsAsFile() || trashFn (state)) return true;   // already gone: just drop it from the list
     array->insert (i, entry);
     writeJson (file, model);
     return false;

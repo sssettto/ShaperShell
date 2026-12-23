@@ -140,3 +140,17 @@ TEST_CASE("a preset file with no ShaperBox state is reported, not imported")
     REQUIRE (r.notImported.size() == 1);
     REQUIRE (r.notImported[0].endsWith ("broken.fst"));
 }
+
+TEST_CASE ("a folder without presets doesn't leave an empty bank behind")
+{
+    testutil::TempDir t;
+    auto src = t.dir.getChildFile ("Documents");
+    REQUIRE (src.createDirectory().wasOk());
+    REQUIRE (src.getChildFile ("Notes.txt").replaceWithText ("hello"));
+    auto lib = makeLib (t.dir.getChildFile ("lib"));
+    auto r = importFolder (src, "Documents", lib);
+    REQUIRE (r.imported == 0);
+    REQUIRE (r.notImported.size() == 1);
+    REQUIRE (r.bankId.isEmpty());
+    REQUIRE (lib.banks().isEmpty());
+}

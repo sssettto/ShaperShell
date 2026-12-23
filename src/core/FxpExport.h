@@ -14,6 +14,8 @@ namespace shapershell
 
     // Writes every preset of a bank as "<name>.fxp" into a new folder "<bank name>" (or
     // "<bank name> 2", ...) under destParent. Returns the folder, or File() on failure.
+    // failed: the names of presets that couldn't be read or written.
     juce::File exportBank (const BankLibrary&, const juce::String& bankId,
-                           const juce::File& destParent, juce::uint32 fxVersion);
+                           const juce::File& destParent, juce::uint32 fxVersion,
+                           juce::StringArray* failed = nullptr);
 }

@@ -166,3 +166,30 @@ TEST_CASE ("duplicate, rename, reorder and Trash preserve the other preset ident
     REQUIRE_FALSE (lib.findPreset (b).has_value());
     REQUIRE (lib.presets (bank)[0].id == a);
 }
+
+TEST_CASE ("a new bank goes last even if the saved order is missing")
+{
+    testutil::TempDir t;
+    BankLibrary lib (t.dir.getChildFile ("lib"));
+    lib.createBank ("A", {});
+    lib.createBank ("B", {});
+    REQUIRE (lib.root().getChildFile ("order.json").deleteFile());
+    lib.createBank ("New", {});
+    auto banks = lib.banks();
+    REQUIRE (banks.size() == 3);
+    REQUIRE (banks[0].displayName == "A");
+    REQUIRE (banks[2].displayName == "New");
+}
+
+TEST_CASE ("a preset whose file is gone can still be removed")
+{
+    testutil::TempDir t;
+    int trashed = 0;
+    BankLibrary lib (t.dir.getChildFile ("lib"), [&] (const juce::File&) { ++trashed; return true; });
+    const auto bank = lib.createBank ("A", {}, true);
+    const auto id = lib.addPreset (bank, "Gone", juce::MemoryBlock ("x", 1), {});
+    REQUIRE (lib.findPreset (id)->file.deleteFile());
+    REQUIRE (lib.trashPreset (bank, id));
+    REQUIRE (lib.presets (bank).isEmpty());
+    REQUIRE (trashed == 0);
+}

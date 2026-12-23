@@ -47,6 +47,7 @@ ImportReport importFolder (const juce::File& folder, const juce::String& bankNam
     std::stable_sort (found.begin(), found.end(), [] (const Found& a, const Found& b)
                       { return a.name.compareIgnoreCase (b.name) < 0; });
 
+    if (found.empty()) return report;
     report.bankId = library.createBank (bankName, folder.getFullPathName());
     if (report.bankId.isEmpty()) return report;
     for (auto& p : found)

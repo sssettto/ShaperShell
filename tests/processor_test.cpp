@@ -438,6 +438,30 @@ TEST_CASE ("Random chain builds from the list or ticked banks, and the arrows ke
     REQUIRE (proc.getShellSetting ("chainRecipe").toString() == "Original recipe");
     REQUIRE (forward->isEnabled());
     REQUIRE (proc.isEdited());
+    // Changing a bank while a chain is building doesn't lose the chain.
+    ui::SectionView* bankChips = nullptr;
+    std::function<void (juce::Component&)> findChips = [&] (juce::Component& c)
+    {
+        if (auto* v = dynamic_cast<ui::SectionView*> (&c); v != nullptr && v->onPresetDrop) bankChips = v;
+        for (auto* child : c.getChildren()) findChips (*child);
+    };
+    findChips (panel);
+    REQUIRE (bankChips != nullptr);
+    const auto beforeDrop = proc.currentPresetId();
+    ui::PresetList* rows = nullptr;
+    std::function<void (juce::Component&)> findRows = [&] (juce::Component& c)
+    {
+        if (auto* l = dynamic_cast<ui::PresetList*> (&c)) rows = l;
+        for (auto* child : c.getChildren()) findRows (*child);
+    };
+    findRows (panel);
+    REQUIRE (rows != nullptr);
+    chain->onClick();
+    bankChips->onPresetDrop (rows->entry (0)->id, 0);
+    for (int i = 0; i < 150 && ! chain->isEnabled(); ++i) settle();
+    REQUIRE (chain->isEnabled());
+    REQUIRE (proc.currentPresetId() != beforeDrop);
+    REQUIRE (proc.currentPresetId().startsWith ("chain:"));
     chain->onClick();
     panel.step (1);
     auto chosen = proc.currentPresetId();
@@ -556,4 +580,104 @@ TEST_CASE ("random chains skip modules that are switched off", "[shaperbox]")
     }
     // Nothing usable: no chain, rather than one with dead modules.
     REQUIRE (workshop.build (catalog, { 1 }, host::PluginFormat::AU, {}, Wildness::Chaotic, rng).state.isEmpty());
+}
+
+TEST_CASE ("ShaperBox's delay is reported to the host, and bypassed audio is delayed to match", "[shaperbox]")
+{
+    juce::MemoryBlock state;
+    REQUIRE (testutil::fixtures().getChildFile ("state.dat").loadFileAsData (state));
+    for (auto format : { host::PluginFormat::VST3, host::PluginFormat::AU })
+    {
+        testutil::TempDir t;
+        auto options = realLoader (t.dir);
+        options.loader = [format] (host::HostedShaperBox& sb, juce::String& error) { return sb.load (format, 44100.0, 512, error); };
+        PluginProcessor p (options);
+        REQUIRE (p.loadError().isEmpty());
+        p.prepareToPlay (44100.0, 512);
+        REQUIRE (p.loadPreset (state, "x", "x"));
+        juce::AudioBuffer<float> buffer (4, 512);
+        juce::MidiBuffer midi;
+        for (int i = 0; i < 10; ++i)
+        {
+            buffer.clear();
+            p.processBlock (buffer, midi);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+        }
+        const int latency = p.shaperBox().instance()->getLatencySamples();
+        INFO ("latency " << latency);
+        REQUIRE (latency > 0);
+        REQUIRE (p.getLatencySamples() == latency);
+
+        buffer.clear();
+        buffer.setSample (0, 0, 1.0f);
+        buffer.setSample (1, 3, 0.5f);
+        p.processBlockBypassed (buffer, midi);
+        REQUIRE (buffer.getSample (0, latency) == 1.0f);
+        REQUIRE (buffer.getSample (1, latency + 3) == 0.5f);
+        REQUIRE (buffer.getSample (0, 0) == 0.0f);
+
+        p.setNonRealtime (true);
+        REQUIRE (p.shaperBox().instance()->isNonRealtime());
+        p.setNonRealtime (false);
+        REQUIRE_FALSE (p.shaperBox().instance()->isNonRealtime());
+    }
+}
+
+TEST_CASE ("changing a bank keeps the search and the place in the list")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    testutil::TempDir temp;
+    const auto bank = temp.dir.getChildFile ("Banks/One");
+    REQUIRE (bank.createDirectory().wasOk());
+    REQUIRE (bank.getChildFile ("sound.sbstate").replaceWithText ("sound"));
+    juce::String json ("{\"imported\":\"2025-01-01T12:00:00Z\",\"presets\":[");
+    for (int i = 0; i < 60; ++i)
+        json << (i ? "," : "") << "{\"id\":\"" << i << "\",\"name\":\"Sound " << i << "\",\"file\":\"sound.sbstate\"}";
+    REQUIRE (bank.getChildFile ("bank.json").replaceWithText (json + "]}"));
+    PluginProcessor proc (failingLoader (temp.dir));
+    proc.setShellSetting ("lastSection", "bank:One");
+    ui::BrowserPanel panel (proc, temp.dir, false);
+    panel.setSize (300, 540);
+    panel.setVisible (true);
+
+    ui::PresetList* list = nullptr;
+    juce::TextEditor* search = nullptr;
+    std::function<void (juce::Component&)> visit = [&] (juce::Component& c)
+    {
+        if (auto* l = dynamic_cast<ui::PresetList*> (&c)) list = l;
+        if (auto* e = dynamic_cast<juce::TextEditor*> (&c)) search = e;
+        for (auto* child : c.getChildren()) visit (*child);
+    };
+    visit (panel);
+    REQUIRE ((list && search));
+    auto wait = [&] (auto done) { for (int i = 0; i < 200 && ! done(); ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (10); };
+    wait ([&] { return list->numRows() == 60; });
+    REQUIRE (list->numRows() == 60);
+
+    auto* view = list->findParentComponentOfClass<juce::Viewport>();
+    view->setViewPosition (0, 700);
+    const auto place = view->getViewPositionY();
+    REQUIRE (place > 0);
+    list->onDrop (list->entry (40)->id, 39);   // move one preset up a row
+    wait ([&] { return list->entry (39)->name == "Sound 40"; });
+    REQUIRE (list->entry (39)->name == "Sound 40");
+    REQUIRE (view->getViewPositionY() == place);
+
+    search->setText ("Sound 1", juce::sendNotificationSync);
+    wait ([&] { return list->numRows() == 11; });
+    REQUIRE (list->numRows() == 11);
+    search->setText ("Sound", juce::sendNotificationSync);
+    wait ([&] { return list->numRows() == 60; });
+    ui::SectionView* banks = nullptr;
+    std::function<void (juce::Component&)> find = [&] (juce::Component& c)
+    {
+        if (auto* v = dynamic_cast<ui::SectionView*> (&c); v != nullptr && v->onPresetDrop) banks = v;
+        for (auto* child : c.getChildren()) find (*child);
+    };
+    find (panel);
+    REQUIRE (banks != nullptr);
+    banks->onPresetDrop (list->entry (5)->id, 0);   // drag a result onto the bank
+    wait ([&] { return list->numRows() != 60; });
+    REQUIRE (list->numRows() == 61);
+    REQUIRE (search->getText() == "Sound");
 }

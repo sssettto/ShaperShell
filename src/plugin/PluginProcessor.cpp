@@ -25,11 +25,13 @@ PluginProcessor::PluginProcessor (Options o)
     if (o.dataDir == juce::File()) o.dataDir = UserLists::defaultRoot();
 
     o.loader (sb, error);
+    if (auto* p = sb.instance()) p->addListener (this);
     createParameters (o.formatName, o.dataDir);
 }
 
 PluginProcessor::~PluginProcessor()
 {
+    if (auto* p = sb.instance()) p->removeListener (this);
     cancelPendingUpdate();
 }
 
@@ -80,8 +82,32 @@ bool PluginProcessor::isBusesLayoutSupported (const BusesLayout& layout) const
 void PluginProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     sb.prepare (sampleRate, samplesPerBlock);
+    dry.clear();
     if (auto* p = sb.instance())
-        setLatencySamples (p->getLatencySamples());
+        work.setSize (juce::jmax (p->getTotalNumInputChannels(), p->getTotalNumOutputChannels()), samplesPerBlock);
+    updateLatency();
+}
+
+void PluginProcessor::reset()
+{
+    dry.clear();
+    if (auto* p = sb.instance()) p->reset();
+}
+
+void PluginProcessor::setNonRealtime (bool offline) noexcept
+{
+    AudioProcessor::setNonRealtime (offline);
+    if (auto* p = sb.instance(); p != nullptr && p->isNonRealtime() != offline) p->setNonRealtime (offline);
+}
+
+void PluginProcessor::updateLatency()
+{
+    if (auto* p = sb.instance()) setLatencySamples (p->getLatencySamples());
+}
+
+void PluginProcessor::audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails& details)
+{
+    if (details.latencyChanged) triggerAsyncUpdate();
 }
 
 void PluginProcessor::releaseResources() { sb.release(); }
@@ -99,6 +125,7 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     if (p == nullptr)
         return;   // pass-through: main input is already in the output channels
 
+    dry.write (buffer);
     p->setPlayHead (getPlayHead());
 
     // ShaperBox expects 4 inputs (main + sidechain) and 2 outputs.
@@ -109,13 +136,19 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         return;
     }
     // Sidechain disabled by the host: give ShaperBox silent sidechain channels.
-    juce::AudioBuffer<float> work (need, buffer.getNumSamples());
+    work.setSize (need, buffer.getNumSamples(), false, false, true);   // allocates only if the block outgrew prepareToPlay
     work.clear();
     for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
         work.copyFrom (ch, 0, buffer, ch, 0, buffer.getNumSamples());
     sb.process (work, midi);
     for (int ch = 0; ch < getTotalNumOutputChannels(); ++ch)
         buffer.copyFrom (ch, 0, work, ch, 0, buffer.getNumSamples());
+}
+
+void PluginProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+{
+    dry.write (buffer);
+    dry.read (buffer, getLatencySamples());
 }
 
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor (*this); }
@@ -158,6 +191,7 @@ void PluginProcessor::setStateInformation (const void* data, int size)
         ++revision;
     }
     sb.setState (sbState);
+    presetNews = true;
     triggerAsyncUpdate();
 }
 
@@ -228,6 +262,7 @@ void PluginProcessor::adoptSavedPreset (const juce::String& id, const juce::Stri
         ++revision;
     }
     updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
+    presetNews = true;
     triggerAsyncUpdate();
 }
 
@@ -248,7 +283,8 @@ void PluginProcessor::setShellSetting (const juce::Identifier& key, const juce::
 
 void PluginProcessor::handleAsyncUpdate()
 {
-    if (onPresetChanged) onPresetChanged();
+    updateLatency();
+    if (presetNews.exchange (false) && onPresetChanged) onPresetChanged();
 }
 }
 

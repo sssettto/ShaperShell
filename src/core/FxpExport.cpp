@@ -63,7 +63,8 @@ juce::uint32 shaperBoxFxVersion (const juce::File& componentBundle)
 }
 
 juce::File exportBank (const BankLibrary& lib, const juce::String& bankId,
-                       const juce::File& destParent, juce::uint32 fxVersion)
+                       const juce::File& destParent, juce::uint32 fxVersion,
+                       juce::StringArray* failed)
 {
     juce::String bankName;
     for (auto& b : lib.banks())
@@ -77,10 +78,10 @@ juce::File exportBank (const BankLibrary& lib, const juce::String& bankId,
     for (auto& p : lib.presets (bankId))
     {
         juce::MemoryBlock blob;
-        if (! p.file.loadFileAsData (blob)) continue;
+        const bool read = p.file.loadFileAsData (blob);
         auto fxp = makeFxp (blob, fxVersion);
         auto out = uniqueChild (folder, safeFileName (p.name), ".fxp");
-        out.replaceWithData (fxp.getData(), fxp.getSize());
+        if ((! read || ! out.replaceWithData (fxp.getData(), fxp.getSize())) && failed != nullptr) failed->add (p.name);
     }
     return folder;
 }
