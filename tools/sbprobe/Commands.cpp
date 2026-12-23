@@ -639,7 +639,14 @@ static int captureEditor (shapershell::PluginEditor& editor, const juce::String&
         window.setAlwaysOnTop (true);
         window.toFront (true);
     }
-    auto& drawer = editor.getDrawer();
+    if (editor.getDrawer() == nullptr)
+    {
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (300);
+        const auto result = saveSnapshot (editor, path);
+        window.clearContentComponent();
+        return result;
+    }
+    auto& drawer = *editor.getDrawer();
     auto* loop = juce::MessageManager::getInstance();
     loop->runDispatchLoopUntil (5000);
     if (! snapshotChain (drawer.panel())) return 1;
@@ -758,7 +765,14 @@ static int uiSnap (const juce::StringArray& a)
     if (a.isEmpty()) return 2;
     juce::ScopedJuceInitialiser_GUI gui;
     shapershell::PluginProcessor::Options o;
-    o.loader = [] (shapershell::host::HostedShaperBox& h, juce::String& e) { return h.load (shapershell::host::PluginFormat::VST3, 44100.0, 512, e); };
+    // SHAPERSHELL_SNAPSHOT_MISSING=<au|vst3> looks for ShaperBox where it isn't.
+    const auto missing = juce::SystemStats::getEnvironmentVariable ("SHAPERSHELL_SNAPSHOT_MISSING", {});
+    o.loader = [missing] (shapershell::host::HostedShaperBox& h, juce::String& e)
+    {
+        const bool au = missing == "au";
+        if (missing.isNotEmpty()) h.setSearchOverrideForTests (au ? "AudioUnit:Effects/aumf,None,None" : "/None.vst3");
+        return h.load (au ? shapershell::host::PluginFormat::AU : shapershell::host::PluginFormat::VST3, 44100.0, 512, e);
+    };
     o.formatName = "vst3";
     const bool fixture = a.size() > 4;
     if (fixture) o.dataDir = fileArg (a[4]);
@@ -837,11 +851,11 @@ static int editorWin (const juce::StringArray& a)
     w.setTopLeftPosition (60, 60);
     w.setVisible (true);
     if (a.size() > 1 && a[1] == "open")
-        if (auto* pe = dynamic_cast<shapershell::PluginEditor*> (ed.get())) pe->getDrawer().setOpen (true);
+        if (auto* pe = dynamic_cast<shapershell::PluginEditor*> (ed.get()); pe != nullptr && pe->getDrawer() != nullptr) pe->getDrawer()->setOpen (true);
     juce::MessageManager::getInstance()->runDispatchLoopUntil (3000);   // ShaperBox's view appears; the drawer slides out
-    if (auto* pe = dynamic_cast<shapershell::PluginEditor*> (ed.get()))
+    if (auto* pe = dynamic_cast<shapershell::PluginEditor*> (ed.get()); pe != nullptr && pe->getDrawer() != nullptr)
     {
-        auto& d = pe->getDrawer();
+        auto& d = *pe->getDrawer();
         int siblings = 0;
         const bool front = shapershell::host::overlayIsInFront (d, { 2, 200 }, siblings);   // the handle (the drawer has closed: the mouse is elsewhere)
         std::cout << "editor " << ed->getWidth() << "x" << ed->getHeight()

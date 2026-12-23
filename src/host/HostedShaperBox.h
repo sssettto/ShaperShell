@@ -11,6 +11,7 @@ namespace shapershell::host
     {
     public:
         bool load (PluginFormat, double sampleRate, int blockSize, juce::String& error);
+        bool wasFound() const { return present; }   // installed, whether or not it loaded
         bool isLoaded() const { return plugin != nullptr; }
         juce::AudioPluginInstance* instance() const { return plugin.get(); }
         PluginFormat format() const { return fmt; }
@@ -29,5 +30,6 @@ namespace shapershell::host
         std::unique_ptr<juce::AudioPluginInstance> plugin;
         PluginFormat fmt = PluginFormat::AU;
         juce::String override;
+        bool present = false;
     };
 }

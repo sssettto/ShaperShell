@@ -15,6 +15,7 @@ bool HostedShaperBox::load (PluginFormat f, double sampleRate, int blockSize, ju
     juce::OwnedArray<juce::PluginDescription> found;
     if (format->fileMightContainThisPluginType (id))
         format->findAllTypesForFile (found, id);
+    present = ! found.isEmpty() || (juce::File::isAbsolutePath (id) && juce::File (id).exists());
     if (found.isEmpty())
     {
         error = "ShaperBox 3 (" + format->getName() + ") was not found at " + id;

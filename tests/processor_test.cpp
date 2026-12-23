@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include "ui/BrowserPanel.h"
 #include "plugin/PluginProcessor.h"
+#include "plugin/PluginEditor.h"
 #include "core/ShaperShellState.h"
 #include "core/StateExtract.h"
 #include "TestUtil.h"
@@ -50,6 +51,37 @@ TEST_CASE("without ShaperBox, state is kept byte for byte and audio passes throu
     p.processBlock (buf, midi);
     for (int ch = 0; ch < 2; ++ch)
         for (int i = 0; i < 64; ++i) REQUIRE (buf.getSample (ch, i) == in.getSample (ch, i));
+}
+
+TEST_CASE("without ShaperBox, the window says what's needed and has no drawer")
+{
+    testutil::TempDir t;
+    const auto broken = t.dir.getChildFile ("Broken.vst3");
+    REQUIRE (broken.createDirectory());
+    struct Case { host::PluginFormat format; juce::String where, title, version; };
+    for (const auto& c : { Case { host::PluginFormat::VST3, t.dir.getChildFile ("None.vst3").getFullPathName(), "Unbox needs ShaperBox 3", "VST3 version" },
+                           Case { host::PluginFormat::AU, "AudioUnit:Effects/aumf,None,None", "Unbox needs ShaperBox 3", "Audio Unit version" },
+                           Case { host::PluginFormat::VST3, broken.getFullPathName(), "ShaperBox 3 didn't open", "VST3 version" } })
+    {
+        PluginProcessor::Options o;
+        o.dataDir = t.dir;
+        o.loader = [c] (host::HostedShaperBox& sb, juce::String& error)
+        {
+            sb.setSearchOverrideForTests (c.where);
+            return sb.load (c.format, 44100.0, 512, error);
+        };
+        PluginProcessor p (o);
+        REQUIRE_FALSE (p.shaperBox().isLoaded());
+        const auto notice = PluginEditor::noticeWithout (p.shaperBox());
+        REQUIRE (notice.title == c.title);
+        REQUIRE (notice.body.contains (c.version));
+        std::unique_ptr<juce::AudioProcessorEditor> editor (p.createEditor());
+        auto* ours = dynamic_cast<PluginEditor*> (editor.get());
+        REQUIRE (ours != nullptr);
+        REQUIRE (ours->getDrawer() == nullptr);
+        REQUIRE (ours->getWidth() == 520);
+        p.setStateInformation ("SPSH", 4);   // opening a project behind the window is harmless
+    }
 }
 
 TEST_CASE("without ShaperBox, cached parameters keep automation lanes")
