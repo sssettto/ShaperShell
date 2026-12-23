@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ShaperShell</title>
-<meta name="description" content="A preset drawer for ShaperBox 3.">
+<meta name="description" content="A preset drawer for ShaperBox 3 that imports whole banks.">
 <meta name="theme-color" content="#eceeea">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%2324381a'/><path d='M4 24C11 24 12 8 17 8v16C22 24 23 13 28 13' fill='none' stroke='%23eef1ef' stroke-width='2.4'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -17,15 +17,16 @@
   <div class="page top">
     <header>
       <h1>ShaperShell</h1>
-      <p class="lead">A preset drawer for ShaperBox 3.</p>
+      <p class="lead">A preset drawer for ShaperBox 3 that imports whole banks.</p>
+      <p>I made this because getting a preset bank into ShaperBox means loading and saving every preset one at a time. And some banks only come as <code>.fst</code> files, which aren’t much use without FL Studio. Here you drop in the whole folder, <code>.fxp</code> or <code>.fst</code>, and it’s a bank.</p>
+      <p>It’s a plugin: load it in your DAW in place of ShaperBox. Your ShaperBox opens inside it, unchanged, with your presets in a drawer at the side.</p>
       <p class="needs">You need your own copy of ShaperBox 3, installed and activated. It’s sold separately by Cableguys.</p>
-      <p>I made this to get through the preset packs I’d collected. It’s a plugin: load it in your DAW where you’d normally load ShaperBox. Your ShaperBox opens inside it, with a drawer of presets that slides over the right edge, or the left if you prefer. The editor itself stays just as it is.</p>
     </header>
 
     <figure>
       <div class="window">
         <img class="editor" src="shaperbox.webp" width="2600" height="1586" alt="ShaperBox 3’s own editor, with a preset called Tunnel Bloom loaded.">
-        <img class="drawer" src="drawer.webp" width="948" height="1857" alt="ShaperShell’s drawer, open over the right edge of ShaperBox. It has a search box, buttons for each bank, and a list of presets with hearts for favourites and coloured dots for the modules each one uses.">
+        <img class="drawer" src="drawer.webp" width="948" height="1857" alt="ShaperShell’s drawer, open over the right edge of ShaperBox. It has a search box, buttons for each bank, and a list of presets with hearts for favourites and coloured dots for the Shapers each one uses.">
       </div>
     </figure>
 
@@ -45,8 +46,8 @@
   <div class="page notes">
     <section class="note">
       <div>
-        <h2>Bring your packs in</h2>
-        <p>Drop in a folder of <code>.fst</code>, <code>.fxp</code>, <code>.vstpreset</code> or <code>.aupreset</code> files and it becomes a bank.</p>
+        <h2>Bring your banks in</h2>
+        <p>Drop in a folder of <code>.fst</code>, <code>.fxp</code>, <code>.vstpreset</code> or <code>.aupreset</code> files. You can bring in several folders at once.</p>
         <p>On Mac, imports go into <code>~/Music/ShaperShell</code>. Your original files and ShaperBox’s library stay untouched. You can export a bank as <code>.fxp</code> files.</p>
       </div>
       <img class="crop" src="banks.webp" width="900" height="477" alt="" loading="lazy">
@@ -56,7 +57,6 @@
       <div>
         <h2>Find something</h2>
         <p>Search across all your banks and ShaperBox’s own presets, or shuffle through a list without repeats. Heart the ones you like.</p>
-        <p>The coloured dots show which modules a preset uses, in the same colours as ShaperBox’s tabs.</p>
       </div>
       <img class="crop" src="search.webp" width="900" height="860" alt="" loading="lazy">
     </section>
@@ -64,7 +64,7 @@
     <section class="note">
       <div>
         <h2>Random Chain</h2>
-        <p>It borrows modules from different presets and puts them together. Some combinations work better than others, and you can go back to earlier ones.</p>
+        <p>It borrows Shapers from different presets and puts them together. Some combinations work better than others, and you can go back to earlier ones.</p>
       </div>
       <img class="crop" src="chain.webp" width="900" height="204" alt="" loading="lazy">
     </section>

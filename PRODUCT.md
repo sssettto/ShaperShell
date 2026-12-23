@@ -16,7 +16,7 @@ The site is not aimed at producers who don't own ShaperBox.
 
 ## Product Purpose
 
-ShaperShell is an AU/VST3 plugin that opens the user's own installed copy of ShaperBox 3 and adds a drawer for browsing presets. The owner made it to get through their own collected preset packs.
+ShaperShell is an AU/VST3 plugin that opens the user's own installed copy of ShaperBox 3 and adds a drawer for browsing presets. The owner's main reason for making it was to make importing preset banks easier: ShaperBox 3 has no folder import, so each preset has to be loaded and saved one at a time. Formats are the other problem: some banks come only as FL Studio `.fst` presets, which are little use without FL Studio. ShaperShell reads those directly. It does not read `.flp` project files.
 
 The site succeeds when a ShaperBox owner understands it quickly and downloads the installer, once one is ready.
 
@@ -38,7 +38,7 @@ What the plugin does:
 - Searches all banks and ShaperBox's own presets at once.
 - Keeps favourites and recently used presets across banks.
 - Shuffles through a list without repeats, with steps back and forward.
-- Builds random chains of 2–6 modules taken from different presets, with a wildness setting from Safe to Chaotic. Some combinations work better than others.
+- Builds random chains of 2–6 Shapers taken from different presets, with a wildness setting from Safe to Chaotic. Some combinations work better than others.
 - Exports a bank as `.fxp` files.
 - Reads ShaperBox's preset library but never writes to it. On Mac, imported banks live in `~/Music/ShaperShell`.
 
@@ -50,7 +50,7 @@ Facts the site must keep true:
 - Neither installer is ready. The page must not suggest otherwise. Download links go in the `downloads` line at the top of `site/app.js`, and both the "Not ready yet" and the download-button states need designing.
 - There is no licence yet, so never call the project open source.
 
-Terminology: drawer, bank, preset, module, Random Chain, favourites.
+Terminology: drawer, bank, preset, Shaper, Random Chain, favourites. Say "Shapers", not "modules" or "effects": it is ShaperBox's own word. The code still says modules.
 
 Undecided: licence, release date, price, and whether the Google Fonts are hosted with the site.
 
