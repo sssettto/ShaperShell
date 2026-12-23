@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unbox for ShaperBox 3</title>
+<meta name="description" content="A preset drawer for ShaperBox 3 that imports whole banks.">
+<meta name="theme-color" content="#eceeea">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%2324381a'/><path d='M4 24C11 24 12 8 17 8v16C22 24 23 13 28 13' fill='none' stroke='%23eef1ef' stroke-width='2.4'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@75..125,300..600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <div class="page top">
+    <header>
+      <h1>Unbox</h1>
+      <p class="lead">A preset drawer for ShaperBox 3 that imports whole banks.</p>
+      <p>I made this because getting a preset bank into ShaperBox means loading and saving every preset one at a time. And some banks only come as <code>.fst</code> files, which aren’t much use without FL Studio. Here you drop in the whole folder of <code>.fxp</code>’s or <code>.fst</code>’s, and it’s a bank.</p>
+      <p>It’s a plugin: load it in your DAW in place of ShaperBox. Your ShaperBox opens inside it, unchanged, with your presets in a drawer at the side.</p>
+      <p class="needs">You need your own copy of ShaperBox 3, installed and activated. It’s sold separately by Cableguys.</p>
+    </header>
+
+    <figure>
+      <div class="window">
+        <img class="editor" src="shaperbox.webp" width="2600" height="1586" alt="ShaperBox 3’s own editor, with a preset called Tunnel Bloom loaded.">
+        <img class="drawer" src="drawer.webp" width="948" height="1857" alt="Unbox’s drawer, open over the right edge of ShaperBox. It has a search box, buttons for each bank, and a list of presets with hearts for favourites and coloured dots for the Shapers each one uses.">
+      </div>
+    </figure>
+
+    <section class="downloads" aria-label="Downloads">
+      <div data-download="mac">
+        <h2>Mac</h2><span class="status">Not ready yet</span>
+        <p class="small">macOS 13 or later, Apple silicon. AU and VST3.</p>
+        <div class="steps small" hidden>
+          <h3>Your Mac will block this at first</h3>
+          <p>I haven’t signed the installer with Apple, so macOS can’t check who made it. To open it:</p>
+          <ol>
+            <li>Open the installer once, then close the warning.</li>
+            <li>Go to System Settings → Privacy &amp; Security, scroll down to Security and click <b>Open Anyway</b>.</li>
+            <li>Enter your Mac’s password, and the installer will open.</li>
+          </ol>
+        </div>
+      </div>
+      <div data-download="win">
+        <h2>Windows</h2><span class="status">Not ready yet</span>
+        <p class="small">VST3 only. Experimental: I haven’t tested it with ShaperBox on a Windows PC yet.</p>
+      </div>
+      <p class="small pending">When they’re ready, they’ll be here and on <a href="https://github.com/sssettto/Unbox/releases">GitHub</a>.</p>
+    </section>
+  </div>
+
+  <div class="page notes">
+    <section class="note">
+      <div>
+        <h2>Bring your banks in</h2>
+        <p>Drop in a folder of <code>.fst</code>, <code>.fxp</code>, <code>.vstpreset</code> or <code>.aupreset</code> files. You can bring in several folders at once.</p>
+        <p>On Mac, imports go into <code>~/Music/Unbox</code>. Your original files and ShaperBox’s library stay untouched. You can export a bank as <code>.fxp</code> files.</p>
+      </div>
+      <img class="crop" src="banks.webp" width="900" height="477" alt="" loading="lazy">
+    </section>
+
+    <section class="note">
+      <div>
+        <h2>Find something</h2>
+        <p>Search across all your banks and ShaperBox’s own presets, or shuffle through a list without repeats. Heart the ones you like.</p>
+      </div>
+      <img class="crop" src="search.webp" width="900" height="860" alt="" loading="lazy">
+    </section>
+
+    <section class="note">
+      <div>
+        <h2>Random Chain</h2>
+        <p>It borrows Shapers from different presets and puts them together. Some combinations work better than others, and you can go back to earlier ones.</p>
+      </div>
+      <img class="crop" src="chain.webp" width="900" height="204" alt="" loading="lazy">
+    </section>
+  </div>
+</main>
+
+<footer class="page">
+  <p>If something breaks, <a href="https://github.com/sssettto/Unbox/issues">tell me on GitHub</a>. You can <a href="https://github.com/sssettto/Unbox">read the code</a> there too.</p>
+  <p class="small">Unbox is independent and isn’t affiliated with Cableguys. ShaperBox 3, pictured at the top, is theirs.</p>
+</footer>
+<script src="app.js"></script>
+</body>
+</html>
