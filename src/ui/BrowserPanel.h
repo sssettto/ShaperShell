@@ -7,6 +7,7 @@
 #include "core/UserLists.h"
 #include "core/RandomPicker.h"
 #include "core/ShellSettings.h"
+#include "plugin/RandomChain.h"
 
 namespace shapershell
 {
@@ -80,6 +81,11 @@ namespace ui
         int historyTarget (int direction) const;
         void revisit (int direction);
         void pickRandom();
+        void rememberAudition (const juce::String& previousId);
+        std::vector<int> chainEntries() const;
+        void makeChain();
+        void chainMenu();
+        void updateChainTooltip();
         void toggleFavourite (const CatalogEntry*);
         void chooseImportFolder();
         void startImport (const juce::File& folder);
@@ -121,8 +127,20 @@ namespace ui
         ShellSettings shellSettings;
         bool settingsShown = false;
         RandomPicker picker;
-        juce::StringArray auditions;
+        // What the curved arrows step through. A chain isn't saved anywhere else, so its sound
+        // is kept here; a preset is found again by its id.
+        struct Audition
+        {
+            juce::String id, savedAs;
+            juce::MemoryBlock chain;
+            juce::String recipe;
+            bool browsed = false;   // chosen from the list, kept so a chain isn't lost
+            bool is (const juce::String& current) const { return id == current || (savedAs.isNotEmpty() && savedAs == current); }
+        };
+        std::vector<Audition> auditions;
         int auditionIndex = -1;
+        ChainWorkshop workshop;
+        juce::Random chainRandom;
         std::optional<unsigned> randomRevision;
         SbIndex sbIndex;                       // background thread only
         bool migrationChecked = false;         // background thread only
@@ -141,12 +159,13 @@ namespace ui
                    forwardRandom { "Next random audition", IconButton::Icon::Forward },
                    favouriteButton { "Favourite current preset", IconButton::Icon::Heart },
                    randomButton { "Random preset from this list", IconButton::Icon::Dice },
+                   chainMenuButton { "Where random chains take modules from", IconButton::Icon::Menu },
                    gearButton { "Settings", IconButton::Icon::Gear },
                    prevButton { "Previous preset", IconButton::Icon::Previous },
                    nextButton { "Next preset", IconButton::Icon::Next };
         juce::TextButton saveButton { "Save" }, saveAsButton { juce::String::fromUTF8 ("Save as…") },
                          revertButton { "Revert" }, undoButton { "Undo" },
-                         newPresetButton { "+ New preset" };
+                         newPresetButton { "+ New preset" }, chainButton { "Random chain" };
         juce::Label undoLabel;
         juce::Viewport viewport;
         juce::Component settingsPage;

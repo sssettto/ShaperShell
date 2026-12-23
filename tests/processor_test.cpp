@@ -283,3 +283,107 @@ TEST_CASE ("Random stays under the pointer across repeated auditions in a large 
     REQUIRE_FALSE (back->isEnabled());
     proc.onPresetChanged = nullptr;
 }
+
+#include "core/StateInfo.h"
+
+TEST_CASE("Generated chain preserves module order and settings in both ShaperBox formats")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    juce::MemoryBlock fixture;
+    REQUIRE (testutil::fixtures().getChildFile ("state.dat").loadFileAsData (fixture));
+    for (auto format : { host::PluginFormat::AU, host::PluginFormat::VST3 })
+    {
+        host::HostedShaperBox box;
+        juce::String error;
+        REQUIRE (box.load (format, 44100, 512, error));
+        auto read = [&] { return host::unwrapFromShaperBox (box.getState(), format); };
+        auto blank = read();
+        REQUIRE (box.setPresetBlob (fixture));
+        auto donor = read();
+        ChainPart a { "volume", "A", donor }, b { "time", "B", donor }, c { "crush", "C", donor };
+        REQUIRE (assembleChain (blank, { a, a }).isEmpty());
+        REQUIRE (assembleChain (blank, { { "filter", "missing", donor } }).isEmpty());
+        auto chain = assembleChain (blank, { a, b, c });
+        REQUIRE_FALSE (chain.isEmpty());
+        REQUIRE (chainOrder (chain).joinIntoString (",") == "volume,time,crush");
+        REQUIRE (box.setPresetBlob (chain));
+        auto restored = read();
+        REQUIRE (chainOrder (restored) == chainOrder (chain));
+        REQUIRE (sameSound (chain, restored));
+    }
+}
+
+TEST_CASE ("Random chain builds from the list or ticked banks, and the arrows keep every chain", "[shaperbox]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    testutil::TempDir temp;
+    auto addBank = [&] (const juce::String& id, const juce::String& modules)
+    {
+        const auto bank = temp.dir.getChildFile ("Banks/" + id);
+        REQUIRE (bank.createDirectory().wasOk());
+        REQUIRE (testutil::fixtures().getChildFile ("state.dat").copyFileTo (bank.getChildFile ("sound.sbstate")));
+        REQUIRE (bank.getChildFile ("bank.json").replaceWithText (
+            "{\"imported\":\"2025-01-01T12:00:00Z\",\"presets\":[{\"id\":\"" + id + "1\",\"name\":\"" + id
+            + " sound\",\"file\":\"sound.sbstate\",\"modules\":[" + modules + "]}]}"));
+    };
+    addBank ("Alpha", "\"time\",\"volume\"");
+    addBank ("Beta", "\"volume\",\"crush\"");
+    ShellSettings (temp.dir.getChildFile ("settings.json")).setChainBanks ({ "Beta" });
+
+    PluginProcessor proc (realLoader (temp.dir));
+    REQUIRE (proc.loadError().isEmpty());
+    ui::BrowserPanel panel (proc, temp.dir, false);
+    panel.setSize (300, 540);
+    panel.setVisible (true);
+    proc.onPresetChanged = [&panel] { panel.presetChanged(); };
+    panel.setDrawerOpen (true);
+    auto button = [&panel] (const juce::String& name)
+    {
+        for (auto* child : panel.getChildren())
+            if (child->getName() == name) return dynamic_cast<juce::Button*> (child);
+        return (juce::Button*) nullptr;
+    };
+    auto* chain = button ("Random chain");
+    auto* back = button ("Previous random audition");
+    auto* forward = button ("Next random audition");
+    REQUIRE ((chain && back && forward));
+    auto settle = [] { juce::MessageManager::getInstance()->runDispatchLoopUntil (50); };
+    for (int i = 0; i < 100 && ! chain->isEnabled(); ++i) settle();
+    REQUIRE (chain->isEnabled());
+    REQUIRE (chain->getTooltip().contains ("Beta"));
+
+    juce::StringArray ids;
+    std::vector<juce::MemoryBlock> sounds;
+    for (int i = 0; i < 3; ++i)
+    {
+        chain->onClick();
+        settle();
+        ids.add (proc.currentPresetId());
+        sounds.push_back (proc.currentState());
+        REQUIRE (proc.currentPresetName() == "Random chain");
+        REQUIRE_FALSE (proc.isEdited());
+        auto order = chainOrder (sounds.back());
+        order.sort (false);
+        REQUIRE (order.joinIntoString (",") == "crush,volume");   // Beta's modules only
+        const auto recipe = proc.getShellSetting ("chainRecipe").toString();
+        REQUIRE (recipe.contains ("Crush"));
+        REQUIRE (recipe.contains ("Beta sound"));
+        REQUIRE_FALSE (recipe.contains ("Alpha"));
+    }
+    REQUIRE_FALSE (forward->isEnabled());
+
+    panel.step (1);   // browsing on doesn't lose the chains
+    panel.step (1);
+    settle();
+    REQUIRE_FALSE (proc.currentPresetId().startsWith ("chain:"));
+    for (int i = 2; i >= 0; --i)
+    {
+        REQUIRE (back->isEnabled());
+        back->onClick();
+        settle();
+        REQUIRE (proc.currentPresetId() == ids[i]);
+        REQUIRE (sameSound (proc.currentState(), sounds[(size_t) i]));
+    }
+    REQUIRE (forward->isEnabled());
+    proc.onPresetChanged = nullptr;
+}

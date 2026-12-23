@@ -33,3 +33,15 @@ TEST_CASE("a damaged settings file gives the defaults")
     f.replaceWithText ("{\"drawerSide\": \"sideways\"}");
     REQUIRE (ShellSettings (f).drawerSide() == DrawerSide::Left);
 }
+
+TEST_CASE ("two instances don't undo each other's settings")
+{
+    testutil::TempDir temp;
+    const auto file = temp.dir.getChildFile ("settings.json");
+    ShellSettings a (file), b (file);
+    a.setChainBanks ({ "one", "two" });
+    b.setDrawerSide (DrawerSide::Right);
+    ShellSettings c (file);
+    REQUIRE (c.chainBanks() == juce::StringArray ({ "one", "two" }));
+    REQUIRE (c.drawerSide() == DrawerSide::Right);
+}

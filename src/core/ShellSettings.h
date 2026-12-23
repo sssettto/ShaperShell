@@ -16,9 +16,15 @@ namespace shapershell
         DrawerSide drawerSide() const { return side; }
         void setDrawerSide (DrawerSide);
 
+        // Banks a random chain takes modules from; empty means the list being viewed.
+        const juce::StringArray& chainBanks() const { return banks; }
+        void setChainBanks (juce::StringArray bankIds);
+
     private:
+        void load();
         void save() const;
         juce::File file;
         DrawerSide side = DrawerSide::Left;
+        juce::StringArray banks;
     };
 }

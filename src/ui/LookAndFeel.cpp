@@ -224,7 +224,7 @@ void IconButton::paintButton (juce::Graphics& g, bool over, bool down)
         return;
     }
     const bool navigation = icon == Icon::Previous || icon == Icon::Next;
-    const bool action = icon == Icon::Back || icon == Icon::Forward || icon == Icon::Dice || icon == Icon::More;
+    const bool action = icon == Icon::Back || icon == Icon::Forward || icon == Icon::Dice || icon == Icon::More || icon == Icon::Menu;
     const auto base = action ? p.shelf : p.button;
     const bool active = getToggleState();
     const auto* theme = dynamic_cast<ShellLookAndFeel*> (&getLookAndFeel());
@@ -316,6 +316,10 @@ void IconButton::paintButton (juce::Graphics& g, bool over, bool down)
             for (float x : { -3.2f, 3.2f })
                 for (float y : { -3.2f, 3.2f })
                     g.fillEllipse (x - 1.2f, y - 1.2f, 2.4f, 2.4f);
+            break;
+
+        case Icon::Menu:
+            drawChevron (g, {}, pi / 2);
             break;
 
         case Icon::More:

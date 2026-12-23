@@ -33,7 +33,7 @@ namespace shapershell::ui
     class IconButton : public juce::Button
     {
     public:
-        enum class Icon { Refresh, Close, Dice, Heart, Back, Forward, Previous, Next, Gear, More };
+        enum class Icon { Refresh, Close, Dice, Heart, Back, Forward, Previous, Next, Gear, More, Menu };
         IconButton (const juce::String& name, Icon);
         void paintButton (juce::Graphics&, bool over, bool down) override;
     private:

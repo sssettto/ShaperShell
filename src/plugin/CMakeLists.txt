@@ -20,6 +20,7 @@ target_sources(shapershell_plugin_logic INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/PluginProcessor.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/PluginEditor.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ProxyParameter.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/RandomChain.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/SectionView.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/ImportDialog.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/LookAndFeel.cpp

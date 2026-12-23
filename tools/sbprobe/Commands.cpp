@@ -1,3 +1,6 @@
+#include "core/ChainPlan.h"
+#include "plugin/RandomChain.h"
+#include "core/StateInfo.h"
 #include "Commands.h"
 #include "Probe.h"
 #include "host/StateWrap.h"
@@ -766,6 +769,13 @@ static int uiSnap (const juce::StringArray& a)
 
     if (section == "settings") panel.showSettings (true);
     juce::MessageManager::getInstance()->runDispatchLoopUntil (6000);
+    if (juce::SystemStats::getEnvironmentVariable ("SHAPERSHELL_SNAPSHOT_CHAIN", {}) == "1")
+        for (auto* child : panel.getChildren())
+            if (auto* button = dynamic_cast<juce::Button*> (child); button != nullptr && button->getName() == "Random chain")
+            {
+                button->onClick();
+                std::cout << proc.getShellSetting ("chainRecipe").toString() << std::endl;
+            }
     if (section == "drawer" || section.startsWith ("drawer:"))
     {
         drawer.setOpen (open);
@@ -842,7 +852,52 @@ static int checkInstalled (const juce::StringArray& args)
     return 0;
 }
 
-juce::StringArray commandNames() { return { "list", "installed", "getstate", "roundtrip", "statediff", "nulltest", "makepresets", "uisnap", "editorwin" }; }
+// sbprobe chains <n> [au|vst3] [folder for states that changed]: builds random chains from the installed library, loads each into
+// ShaperBox and checks it keeps the modules, their order and settings. Reads presets, saves nothing.
+static int chains (const juce::StringArray& a)
+{
+    using namespace shapershell;
+    juce::ScopedJuceInitialiser_GUI gui;
+    if (a.isEmpty()) return 2;
+    const auto format = a[1] == "vst3" ? host::PluginFormat::VST3 : host::PluginFormat::AU;
+    ShaperBoxLibrary sb;
+    const auto catalog = buildCatalog (BankLibrary (UserLists::defaultRoot().getChildFile ("Banks")), sb.refresh());
+    std::vector<int> all;
+    for (int i = 0; i < (int) catalog.entries.size(); ++i) all.push_back (i);
+    for (auto& [module, presets] : chainModules (catalog, all))
+        std::cout << module << " " << presets.size() << "\n";
+
+    ChainWorkshop workshop;
+    host::HostedShaperBox box;
+    juce::String error;
+    if (! box.load (format, 44100, 512, error)) return 1;
+    juce::Random rng;
+    int bad = 0;
+    double slowest = 0, total = 0;
+    const int count = a[0].getIntValue();
+    for (int n = 0; n < count; ++n)
+    {
+        const auto t = juce::Time::getMillisecondCounterHiRes();
+        const auto chain = workshop.build (catalog, all, format, rng);
+        const auto ms = juce::Time::getMillisecondCounterHiRes() - t;
+        total += ms; slowest = juce::jmax (slowest, ms);
+        const bool loaded = ! chain.state.isEmpty() && box.setPresetBlob (chain.state);
+        const auto back = loaded ? host::unwrapFromShaperBox (box.getState(), format) : juce::MemoryBlock();
+        if (loaded && chainOrder (back) == chainOrder (chain.state) && sameSound (chain.state, back)) continue;
+        ++bad;
+        std::cout << "BAD " << (! loaded ? "not built" : chainOrder (back) != chainOrder (chain.state) ? "order" : "settings")
+                  << ": " << chain.recipe.joinIntoString (", ") << "\n";
+        if (a.size() > 2 && loaded)
+        {
+            fileArg (a[2]).getChildFile (juce::String (n) + "-built.sbstate").replaceWithData (chain.state.getData(), chain.state.getSize());
+            fileArg (a[2]).getChildFile (juce::String (n) + "-back.sbstate").replaceWithData (back.getData(), back.getSize());
+        }
+    }
+    std::cout << count << " chains, " << bad << " bad, average " << total / count << " ms, slowest " << slowest << " ms" << std::endl;
+    return bad == 0 ? 0 : 1;
+}
+
+juce::StringArray commandNames() { return { "list", "installed", "getstate", "roundtrip", "statediff", "nulltest", "makepresets", "uisnap", "editorwin", "chains" }; }
 
 int run (const juce::String& command, const juce::StringArray& args)
 {
@@ -854,6 +909,7 @@ int run (const juce::String& command, const juce::StringArray& args)
     if (command == "nulltest") return nullTest (args);
     if (command == "makepresets") return makePresets (args);
     if (command == "uisnap") return uiSnap (args);
+    if (command == "chains") return chains (args);
     if (command == "editorwin") return editorWin (args);
     std::cerr << "unknown command: " << command << "\n";
     return 2;

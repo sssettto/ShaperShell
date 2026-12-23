@@ -10,3 +10,16 @@ namespace shapershell
     // state order. Empty if the blob is not a ShaperBox state.
     juce::StringArray visibleModules (const juce::MemoryBlock& blob);
 }
+
+namespace shapershell
+{
+    struct ChainPart
+    {
+        juce::String module, source;
+        juce::MemoryBlock state;
+    };
+
+    // Input states must be normalised by the same ShaperBox version as the blank.
+    juce::MemoryBlock assembleChain (const juce::MemoryBlock& blank, const std::vector<ChainPart>& parts);
+    juce::StringArray chainOrder (const juce::MemoryBlock&);
+}

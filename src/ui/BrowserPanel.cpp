@@ -108,6 +108,10 @@ BrowserPanel::BrowserPanel (PluginProcessor& p, juce::File dataRoot, bool scanSh
     content.addAndMakeVisible (listTitle);
     addAndMakeVisible (backRandom);
     addAndMakeVisible (randomButton);
+    addAndMakeVisible (chainButton);
+    addAndMakeVisible (chainMenuButton);
+    chainButton.onClick = [this] { makeChain(); };
+    chainMenuButton.onClick = [this] { chainMenu(); };
     addAndMakeVisible (forwardRandom);
     backRandom.onClick = [this] { revisit (-1); };
     forwardRandom.onClick = [this] { revisit (1); };
@@ -472,16 +476,121 @@ void BrowserPanel::scrollToRow (int row)
 //==============================================================================
 int BrowserPanel::historyTarget (int direction) const
 {
-    if (auditionIndex < 0 || auditions[auditionIndex] != proc.currentPresetId()) return -1;
-    for (int i = auditionIndex + direction; i >= 0 && i < auditions.size(); i += direction)
-        if (list.rowOfId (auditions[i]) >= 0) return i;
+    if (auditionIndex < 0 || ! auditions[(size_t) auditionIndex].is (proc.currentPresetId())) return -1;
+    for (int i = auditionIndex + direction; i >= 0 && i < (int) auditions.size(); i += direction)
+        if (const auto& a = auditions[(size_t) i]; ! a.chain.isEmpty() || list.rowOfId (a.id) >= 0) return i;
     return -1;
 }
 
 void BrowserPanel::revisit (int direction)
 {
     const int target = historyTarget (direction);
-    if (target >= 0) load (list.rowOfId (auditions[target]), LoadSource::History, target);
+    if (target < 0) return;
+    const auto a = auditions[(size_t) target];
+    if (a.chain.isEmpty()) { load (list.rowOfId (a.id), LoadSource::History, target); return; }
+    if (! loadSound (a.chain, a.id, "Random chain")) return;
+    proc.setShellSetting ("chainRecipe", a.recipe);
+    randomRevision = proc.presetRevision();
+    auditionIndex = target;
+    list.repaint();
+    updateFooter();
+}
+
+// Makes room for a new audition after the current one, starting from the sound it replaces.
+void BrowserPanel::rememberAudition (const juce::String& previous)
+{
+    if (auditionIndex < 0 || ! auditions[(size_t) auditionIndex].is (previous))
+    {
+        // Keep chains even when the sound came from elsewhere; they exist only here.
+        if (std::none_of (auditions.begin(), auditions.end(), [] (const auto& a) { return ! a.chain.isEmpty(); }))
+            auditions.clear();
+        if (list.rowOfId (previous) >= 0) auditions.push_back ({ previous, {}, {}, {}, false });
+    }
+    else auditions.resize ((size_t) auditionIndex + 1);
+    if (auditions.size() > 100) auditions.erase (auditions.begin());
+}
+
+std::vector<int> BrowserPanel::chainEntries() const
+{
+    std::vector<int> entries;
+    if (catalog == nullptr) return entries;
+    for (const auto& bank : catalog->banks)
+        if (shellSettings.chainBanks().contains (bank.bankId))
+            entries.insert (entries.end(), bank.entries.begin(), bank.entries.end());
+    if (entries.empty())   // nothing ticked, or the ticked banks are gone
+        for (int row = 0; row < list.numRows(); ++row)
+            entries.push_back ((int) (list.entry (row) - catalog->entries.data()));
+    return entries;
+}
+
+void BrowserPanel::makeChain()
+{
+    if (catalog == nullptr || ! proc.shaperBox().isLoaded()) return;
+    const auto chain = workshop.build (*catalog, chainEntries(), proc.shaperBox().format(), chainRandom);
+    const auto previous = proc.currentPresetId();
+    const auto id = "chain:" + juce::Uuid().toDashedString();
+    if (chain.state.isEmpty() || ! loadSound (chain.state, id, "Random chain"))
+    {
+        showMessage (*this, "Couldn't make a random chain",
+                     "It needs presets that use at least two different modules. Try a bigger list, or choose banks from the arrow beside Random chain.");
+        return;
+    }
+    const auto recipe = chain.recipe.joinIntoString ("\n");
+    proc.setShellSetting ("chainRecipe", recipe);
+    randomRevision = proc.presetRevision();
+    rememberAudition (previous);
+    auditions.push_back ({ id, {}, chain.state, recipe, false });
+    auditionIndex = (int) auditions.size() - 1;
+    list.repaint();
+    updateFooter();
+}
+
+void BrowserPanel::chainMenu()
+{
+    if (catalog == nullptr) return;
+    juce::PopupMenu menu;
+    menu.setLookAndFeel (&lookAndFeel);
+    const auto chosen = shellSettings.chainBanks();
+    juce::StringArray ids;
+    menu.addSectionHeader ("Take modules from");
+    bool any = false;
+    juce::PopupMenu banksMenu;
+    for (const auto& bank : catalog->banks)
+    {
+        ids.add (bank.bankId);
+        const bool ticked = chosen.contains (bank.bankId);
+        any = any || ticked;
+        banksMenu.addItem (ids.size() + 1, bank.label, true, ticked);
+    }
+    menu.addItem (1, "The list I'm viewing", true, ! any);
+    if (! ids.isEmpty()) menu.addSeparator();
+    for (juce::PopupMenu::MenuItemIterator it (banksMenu); it.next();) menu.addItem (it.getItem());
+    juce::Component::SafePointer<BrowserPanel> safe (this);
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&chainMenuButton), [safe, ids] (int result)
+    {
+        if (! safe || result <= 0) return;
+        if (result == 1) safe->shellSettings.setChainBanks ({});
+        else
+        {
+            auto picked = safe->shellSettings.chainBanks();
+            const auto& id = ids[result - 2];
+            if (picked.contains (id)) picked.removeString (id);
+            else picked.add (id);
+            safe->shellSettings.setChainBanks (picked);
+            safe->chainMenu();   // stays up, so several banks can be ticked
+        }
+        safe->updateChainTooltip();
+    });
+}
+
+void BrowserPanel::updateChainTooltip()
+{
+    juce::StringArray names;
+    if (catalog != nullptr)
+        for (const auto& bank : catalog->banks)
+            if (shellSettings.chainBanks().contains (bank.bankId)) names.add (bank.label);
+    chainButton.setTooltip ("Build a new sound from random modules in "
+                            + (names.isEmpty() ? juce::String ("the list you're viewing") : names.joinIntoString (", ")));
 }
 
 void BrowserPanel::load (int row, LoadSource sourceOfLoad, int historyIndex)
@@ -506,22 +615,24 @@ void BrowserPanel::load (int row, LoadSource sourceOfLoad, int historyIndex)
     if (audition) randomRevision = proc.presetRevision();
     if (sourceOfLoad == LoadSource::History)
         auditionIndex = historyIndex;
-    else if (sourceOfLoad == LoadSource::Random)
-    {
-        picker.accept (row);
-        if (auditionIndex < 0 || auditions[auditionIndex] != previous)
-        {
-            auditions.clear();
-            if (list.rowOfId (previous) >= 0) auditions.add (previous);
-        }
-        else auditions.removeRange (auditionIndex + 1, auditions.size() - auditionIndex - 1);
-        if (auditions.isEmpty() || auditions[auditions.size() - 1] != e->id) auditions.add (e->id);
-        auditionIndex = auditions.size() - 1;
-    }
     else
     {
-        auditions.clear();
-        auditionIndex = -1;
+        if (sourceOfLoad == LoadSource::Random) picker.accept (row);
+        rememberAudition (previous);
+        const bool haveChain = std::any_of (auditions.begin(), auditions.end(), [] (const auto& a) { return ! a.chain.isEmpty(); });
+        if (audition || haveChain)
+        {
+            // Clicking through the list takes one place, so Back still reaches the chain quickly.
+            if (! auditions.empty() && (auditions.back().id == e->id || (! audition && auditions.back().browsed)))
+                auditions.pop_back();
+            auditions.push_back ({ e->id, {}, {}, {}, ! audition });
+            auditionIndex = (int) auditions.size() - 1;
+        }
+        else
+        {
+            auditions.clear();
+            auditionIndex = -1;
+        }
     }
     lists.noteLoaded (e->key);
     updateSections();
@@ -644,13 +755,22 @@ void BrowserPanel::updateFooter()
                                                 : favourite ? "Remove from favourites" : "Add to favourites");
     currentButton.setEnabled (canReveal);
     currentButton.setButtonText (text + (edited ? juce::String::fromUTF8 ("  • edited") : juce::String()));
-    currentButton.setTooltip (currentButton.getButtonText() + (canReveal ? "\nShow in preset list" : ""));
+    const bool chain = proc.currentPresetId().startsWith ("chain:");
+    currentButton.setTooltip (currentButton.getButtonText() + (canReveal ? "\nShow in preset list" : "")
+                              + (chain ? "\n" + proc.getShellSetting ("chainRecipe").toString() : juce::String()));
+    chainButton.setEnabled (proc.shaperBox().isLoaded() && catalog != nullptr);
+    chainMenuButton.setEnabled (catalog != nullptr);
+    updateChainTooltip();
     currentButton.setColour (juce::TextButton::textColourOffId, edited ? Palette::current().accent : Palette::current().chipText);
     const bool hasUndo = undo && undo->expires > juce::Time::getMillisecondCounterHiRes();
     for (auto* button : { &saveButton, &saveAsButton, &revertButton }) button->setVisible (! hasUndo);
     undoLabel.setVisible (hasUndo);
     undoButton.setVisible (hasUndo);
-    if (hasUndo) undoLabel.setText ("Unsaved changes to " + undo->name, juce::dontSendNotification);
+    if (hasUndo)
+    {
+        undoLabel.setText ("Unsaved: " + undo->name, juce::dontSendNotification);
+        undoLabel.setTooltip ("Unsaved changes to " + undo->name);
+    }
     saveButton.setEnabled (edited && ! saving);
     saveAsButton.setEnabled (proc.shaperBox().isLoaded() && ! saving);
     revertButton.setEnabled (edited && currentEntry() != nullptr && ! saving);
@@ -944,6 +1064,8 @@ void BrowserPanel::saveCopyTo (const juce::String& bank)
                         if (index >= 0)
                         {
                             const auto& entry = updated->entries[(size_t) index];
+                            for (auto& a : safe->auditions)
+                                if (a.is (safe->proc.currentPresetId())) a.savedAs = entry.id;
                             safe->proc.adoptSavedPreset (entry.id, entry.name, state);
                             safe->lists.noteLoaded (entry.key);
                         }
@@ -1236,11 +1358,13 @@ void BrowserPanel::resized()
     headerRow.removeFromLeft (3);
     favouriteButton.setBounds (headerRow.removeFromRight (26));
     currentButton.setBounds (headerRow);
-    const int buttonWidth = footer.getWidth() / 3;
+    chainButton.setBounds (footer.removeFromLeft (98).reduced (2));
+    chainMenuButton.setBounds (footer.removeFromLeft (20).reduced (0, 2));
+    footer.removeFromLeft (3);
     auto actionRow = footer;
-    revertButton.setBounds (actionRow.removeFromLeft (buttonWidth).reduced (2));
-    saveButton.setBounds (actionRow.removeFromLeft (buttonWidth).reduced (2));
-    saveAsButton.setBounds (actionRow.reduced (2));
+    saveAsButton.setBounds (actionRow.removeFromRight (70).reduced (2));
+    revertButton.setBounds (actionRow.removeFromLeft (actionRow.getWidth() * 54 / 100).reduced (2));
+    saveButton.setBounds (actionRow.reduced (2));
     undoButton.setBounds (footer.removeFromRight (54).reduced (2));
     undoLabel.setBounds (footer);
 

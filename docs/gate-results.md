@@ -79,3 +79,9 @@ The drawer snapshots used a temporary sample bank. They show the handle arrows, 
 The first New preset action captures the default sound on the message thread because plug-in creation can depend on it. The button displays Preparing before the capture. Subsequent uses load the cached state.
 
 The Ableton interaction check is pending. Check closed-handle navigation, edited state and Revert, Save as into a new bank, Save in place, protected imported-bank Save, Undo, preset and bank menus, New preset, and drag copy and reorder.
+
+## Random chain
+
+`sbprobe chains <n> [au|vst3]` builds chains from the installed library, loads each into ShaperBox and checks that the modules, order and settings survive. 800 chains (400 AU, 400 VST3) all did. Before the fix, 25 of 720 lost a drawn shape: shapes linked to a preset's user wave slots reload from the slot, so chains unlink them. A chain took about 220 ms with four probes running at once.
+
+Not yet checked in Ableton.
