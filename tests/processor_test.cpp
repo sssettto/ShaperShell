@@ -352,7 +352,7 @@ TEST_CASE ("Random chain builds from the list or ticked banks, and the arrows ke
     REQUIRE (chain->isEnabled());
     REQUIRE (chain->getTooltip().contains ("Beta"));
 
-    juce::StringArray ids;
+    juce::StringArray ids, names;
     std::vector<juce::MemoryBlock> sounds;
     for (int i = 0; i < 3; ++i)
     {
@@ -360,7 +360,10 @@ TEST_CASE ("Random chain builds from the list or ticked banks, and the arrows ke
         settle();
         ids.add (proc.currentPresetId());
         sounds.push_back (proc.currentState());
-        REQUIRE (proc.currentPresetName() == "Random chain");
+        REQUIRE_FALSE (names.contains (proc.currentPresetName()));
+        names.add (proc.currentPresetName());
+        REQUIRE (juce::StringArray::fromTokens (names[i], false).size() == 2);
+        REQUIRE (testutil::decodeBlob (sounds.back())["ProgramName"].toString() == names[i]);
         REQUIRE_FALSE (proc.isEdited());
         auto order = chainOrder (sounds.back());
         order.sort (false);
@@ -382,6 +385,7 @@ TEST_CASE ("Random chain builds from the list or ticked banks, and the arrows ke
         back->onClick();
         settle();
         REQUIRE (proc.currentPresetId() == ids[i]);
+        REQUIRE (proc.currentPresetName() == names[i]);
         REQUIRE (sameSound (proc.currentState(), sounds[(size_t) i]));
     }
     REQUIRE (forward->isEnabled());

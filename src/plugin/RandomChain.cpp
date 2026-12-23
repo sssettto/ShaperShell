@@ -11,7 +11,7 @@ juce::String moduleName (const juce::String& id)
 }
 
 RandomChain ChainWorkshop::build (const Catalog& catalog, const std::vector<int>& entries,
-                                  host::PluginFormat format, juce::Random& rng)
+                                  host::PluginFormat format, juce::Random& rng, const juce::String& name)
 {
     const auto plan = planChain (catalog, entries, rng);
     if (plan.empty()) return {};
@@ -37,7 +37,7 @@ RandomChain ChainWorkshop::build (const Catalog& catalog, const std::vector<int>
             chain.recipe.add (moduleName (slot.module) + juce::String::fromUTF8 (" \xc2\xb7 ") + entry.origin + " / " + entry.name);
             break;
         }
-    if (parts.size() >= 2) chain.state = assembleChain (blank, parts);
+    if (parts.size() >= 2) chain.state = assembleChain (blank, parts, name);
     return chain;
 }
 }

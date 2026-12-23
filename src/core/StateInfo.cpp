@@ -94,7 +94,8 @@ juce::StringArray chainOrder (const juce::MemoryBlock& blob)
     return order;
 }
 
-juce::MemoryBlock assembleChain (const juce::MemoryBlock& blank, const std::vector<ChainPart>& parts)
+juce::MemoryBlock assembleChain (const juce::MemoryBlock& blank, const std::vector<ChainPart>& parts,
+                                 const juce::String& name)
 {
     auto root = decode (blank);
     auto states = moduleStates (root);
@@ -129,7 +130,7 @@ juce::MemoryBlock assembleChain (const juce::MemoryBlock& blank, const std::vect
         slots.getChild (i).setProperty ("value", order[(size_t) i], nullptr);
     field (selected, "shaperId").setProperty ("value", order.front(), nullptr);
     root.removeProperty ("ProgramTag", nullptr);
-    root.setProperty ("ProgramName", "Random chain", nullptr);
+    root.setProperty ("ProgramName", name, nullptr);
     juce::MemoryOutputStream out;
     out.write ("#zip#", 6);
     {

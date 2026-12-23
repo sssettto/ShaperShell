@@ -20,6 +20,7 @@ namespace shapershell
     };
 
     // Input states must be normalised by the same ShaperBox version as the blank.
-    juce::MemoryBlock assembleChain (const juce::MemoryBlock& blank, const std::vector<ChainPart>& parts);
+    juce::MemoryBlock assembleChain (const juce::MemoryBlock& blank, const std::vector<ChainPart>& parts,
+                                     const juce::String& name = "Random chain");
     juce::StringArray chainOrder (const juce::MemoryBlock&);
 }

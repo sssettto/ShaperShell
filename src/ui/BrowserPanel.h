@@ -84,6 +84,7 @@ namespace ui
         void rememberAudition (const juce::String& previousId);
         std::vector<int> chainEntries() const;
         void makeChain();
+        juce::String newChainName();
         void chainMenu();
         void updateChainTooltip();
         void toggleFavourite (const CatalogEntry*);
@@ -133,7 +134,7 @@ namespace ui
         {
             juce::String id, savedAs;
             juce::MemoryBlock chain;
-            juce::String recipe;
+            juce::String recipe, name;   // a chain's
             bool browsed = false;   // chosen from the list, kept so a chain isn't lost
             bool is (const juce::String& current) const { return id == current || (savedAs.isNotEmpty() && savedAs == current); }
         };

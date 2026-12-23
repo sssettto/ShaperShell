@@ -17,7 +17,8 @@ namespace shapershell
     {
     public:
         // Uses modules from these entries only. No state if fewer than two modules could be used.
-        RandomChain build (const Catalog&, const std::vector<int>& entries, host::PluginFormat, juce::Random&);
+        RandomChain build (const Catalog&, const std::vector<int>& entries, host::PluginFormat, juce::Random&,
+                           const juce::String& name = "Random chain");
 
     private:
         host::HostedShaperBox box;

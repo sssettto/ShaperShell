@@ -8,6 +8,7 @@
 #include "core/FxpExport.h"
 #include "core/StateInfo.h"
 #include "core/Naming.h"
+#include "core/ChainName.h"
 #include "host/StateWrap.h"
 
 namespace shapershell::ui
@@ -534,7 +535,7 @@ void BrowserPanel::revisit (int direction)
     if (target < 0) return;
     const auto a = auditions[(size_t) target];
     if (a.chain.isEmpty()) { load (list.rowOfId (a.id), LoadSource::History, target); return; }
-    if (! loadSound (a.chain, a.id, "Random chain")) return;
+    if (! loadSound (a.chain, a.id, a.name)) return;
     proc.setShellSetting ("chainRecipe", a.recipe);
     randomRevision = proc.presetRevision();
     auditionIndex = target;
@@ -550,7 +551,7 @@ void BrowserPanel::rememberAudition (const juce::String& previous)
         // Keep chains even when the sound came from elsewhere; they exist only here.
         if (std::none_of (auditions.begin(), auditions.end(), [] (const auto& a) { return ! a.chain.isEmpty(); }))
             auditions.clear();
-        if (list.rowOfId (previous) >= 0) auditions.push_back ({ previous, {}, {}, {}, false });
+        if (list.rowOfId (previous) >= 0) auditions.push_back ({ previous, {}, {}, {}, {}, false });
     }
     else auditions.resize ((size_t) auditionIndex + 1);
     if (auditions.size() > 100) auditions.erase (auditions.begin());
@@ -569,13 +570,23 @@ std::vector<int> BrowserPanel::chainEntries() const
     return entries;
 }
 
+juce::String BrowserPanel::newChainName()
+{
+    std::set<juce::String> used;
+    for (const auto& e : catalog->entries) used.insert (e.name.toLowerCase());
+    for (const auto& a : auditions) used.insert (a.name.toLowerCase());
+    used.insert (proc.currentPresetName().toLowerCase());
+    return makeChainName (chainRandom, [&used] (const juce::String& n) { return used.count (n.toLowerCase()) > 0; });
+}
+
 void BrowserPanel::makeChain()
 {
     if (catalog == nullptr || ! proc.shaperBox().isLoaded()) return;
-    const auto chain = workshop.build (*catalog, chainEntries(), proc.shaperBox().format(), chainRandom);
+    const auto name = newChainName();
+    const auto chain = workshop.build (*catalog, chainEntries(), proc.shaperBox().format(), chainRandom, name);
     const auto previous = proc.currentPresetId();
     const auto id = "chain:" + juce::Uuid().toDashedString();
-    if (chain.state.isEmpty() || ! loadSound (chain.state, id, "Random chain"))
+    if (chain.state.isEmpty() || ! loadSound (chain.state, id, name))
     {
         showMessage (*this, "Couldn't make a random chain",
                      "It needs presets that use at least two different modules. Try a bigger list, or choose banks from the arrow beside Random chain.");
@@ -585,7 +596,7 @@ void BrowserPanel::makeChain()
     proc.setShellSetting ("chainRecipe", recipe);
     randomRevision = proc.presetRevision();
     rememberAudition (previous);
-    auditions.push_back ({ id, {}, chain.state, recipe, false });
+    auditions.push_back ({ id, {}, chain.state, recipe, name, false });
     auditionIndex = (int) auditions.size() - 1;
     list.repaint();
     updateFooter();
@@ -671,7 +682,7 @@ void BrowserPanel::load (int row, LoadSource sourceOfLoad, int historyIndex)
             // Clicking through the list takes one place, so Back still reaches the chain quickly.
             if (! auditions.empty() && (auditions.back().id == e->id || (! audition && auditions.back().browsed)))
                 auditions.pop_back();
-            auditions.push_back ({ e->id, {}, {}, {}, ! audition });
+            auditions.push_back ({ e->id, {}, {}, {}, {}, ! audition });
             auditionIndex = (int) auditions.size() - 1;
         }
         else
@@ -803,7 +814,7 @@ void BrowserPanel::updateFooter()
     currentButton.setButtonText (text + (edited ? juce::String::fromUTF8 ("  • edited") : juce::String()));
     const bool chain = proc.currentPresetId().startsWith ("chain:");
     currentButton.setTooltip (currentButton.getButtonText() + (canReveal ? "\nShow in preset list" : "")
-                              + (chain ? "\n" + proc.getShellSetting ("chainRecipe").toString() : juce::String()));
+                              + (chain ? "\nRandom chain\n" + proc.getShellSetting ("chainRecipe").toString() : juce::String()));
     chainButton.setEnabled (proc.shaperBox().isLoaded() && catalog != nullptr);
     chainMenuButton.setEnabled (catalog != nullptr);
     updateChainTooltip();
