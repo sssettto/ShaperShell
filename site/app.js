@@ -7,6 +7,7 @@ for (const [os, url] of Object.entries(downloads)) {
   link.href = url;
   link.textContent = `Download for ${line.querySelector('h2').textContent}`;
   line.querySelector('.status').replaceWith(link);
+  line.querySelector('.steps')?.removeAttribute('hidden');
 }
 // The line about what's still to come: about both, then the one that's left, then gone.
 const pending = document.querySelector('.pending'), waitingFor = Object.keys(downloads).filter(os => !downloads[os]);
