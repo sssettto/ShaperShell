@@ -16,6 +16,10 @@ namespace shapershell
         DrawerSide drawerSide() const { return side; }
         void setDrawerSide (DrawerSide);
 
+        // Keep the bank and category sections in place while the preset list scrolls.
+        bool sectionsPinned() const { return pinned; }
+        void setSectionsPinned (bool);
+
         // Banks a random chain takes modules from; empty means the list being viewed.
         const juce::StringArray& chainBanks() const { return banks; }
         void setChainBanks (juce::StringArray bankIds);
@@ -26,5 +30,6 @@ namespace shapershell
         juce::File file;
         DrawerSide side = DrawerSide::Left;
         juce::StringArray banks;
+        bool pinned = false;
     };
 }

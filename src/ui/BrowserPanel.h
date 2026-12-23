@@ -169,9 +169,15 @@ namespace ui
         juce::Label undoLabel;
         juce::Viewport viewport;
         juce::Component settingsPage;
-        SectionView sideChoice;
+        SectionView sideChoice, pinChoice;
         juce::TextButton backButton { "Back to presets" };
         juce::Component content;
+        // When pinned: the sections sit above the list, with their own scrolling if they're too tall.
+        juce::Viewport pinnedView;
+        juce::Component pinnedContent;
+        juce::Rectangle<int> body;   // between the toolbar and the footer
+        bool sectionsPinned = false;
+        void applyPinning();
         SectionView quick, banks, shaperBox, subs;
         juce::TextButton importButton { "Import folder" }, newBankButton { "+ New bank" };
         struct CollectionHeading : juce::Component

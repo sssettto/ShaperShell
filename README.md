@@ -7,6 +7,7 @@ ShaperBox's editor and sound are untouched: ShaperShell loads the real plugin an
 editor as-is. Next to it is a browser that:
 
 - scrolls, and wraps bank names onto as many rows as they need
+- can keep the banks and categories in place while the presets scroll (in the gear settings)
 - imports a bank by choosing or dragging in a folder (`.fst`, `.fxp`, `.vstpreset`, `.aupreset`),
   without changing the folder
 - searches every preset at once: your banks, ShaperBox's categories, community and your own presets

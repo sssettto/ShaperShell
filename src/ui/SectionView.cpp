@@ -55,11 +55,11 @@ void SectionView::paint (juce::Graphics& g)
     g.setColour (p.groupText);
     g.setFont (type::group());
     if (title.isNotEmpty())
-        g.drawText (title.toUpperCase(), left, 4, getWidth() - left - kSidePad, kTitleHeight - 6, juce::Justification::centredLeft);
+        g.drawText (title.toUpperCase(), left, 4, getWidth() - left - kSidePad, titleHeight - 6, juce::Justification::centredLeft);
     if (showNote)
     {
         g.setFont (type::control());
-        g.drawFittedText (emptyNote, { left, kTitleHeight, getWidth() - left - kSidePad, 34 },
+        g.drawFittedText (emptyNote, { left, titleHeight, getWidth() - left - kSidePad, 34 },
                           juce::Justification::topLeft, 2);
     }
     g.setFont (chipFont());

@@ -387,3 +387,72 @@ TEST_CASE ("Random chain builds from the list or ticked banks, and the arrows ke
     REQUIRE (forward->isEnabled());
     proc.onPresetChanged = nullptr;
 }
+
+TEST_CASE ("Pinned sections stay put while the list scrolls, and the setting applies at once")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    testutil::TempDir temp;
+    for (int b = 0; b < 30; ++b)   // enough banks to need more height than the drawer has
+    {
+        const auto bank = temp.dir.getChildFile ("Banks/A long bank name " + juce::String (b));
+        REQUIRE (bank.createDirectory().wasOk());
+        juce::String json ("{\"imported\":\"2025-01-01T12:00:00Z\",\"presets\":[");
+        for (int i = 0; i < 20; ++i)
+            json << (i ? "," : "") << "{\"id\":\"" << b << "-" << i << "\",\"name\":\"Sound\",\"file\":\"sound.sbstate\"}";
+        REQUIRE (bank.getChildFile ("bank.json").replaceWithText (json + "]}"));
+    }
+    PluginProcessor::Options options;
+    options.loader = [] (host::HostedShaperBox&, juce::String& e) { e = "not needed"; return false; };
+    options.dataDir = temp.dir;
+    options.formatName = "au";
+    PluginProcessor proc (options);
+    ui::BrowserPanel panel (proc, temp.dir, false);
+    panel.setSize (300, 540);
+    panel.setVisible (true);
+
+    std::function<void (juce::Component&, std::function<void (juce::Component&)>)> each =
+        [&each] (juce::Component& c, std::function<void (juce::Component&)> visit)
+    {
+        visit (c);
+        for (auto* child : c.getChildren()) each (*child, visit);
+    };
+    ui::PresetList* list = nullptr;
+    ui::SectionView *pin = nullptr, *quick = nullptr;
+    each (panel, [&] (juce::Component& c)
+    {
+        if (auto* l = dynamic_cast<ui::PresetList*> (&c)) list = l;
+        if (auto* s = dynamic_cast<ui::SectionView*> (&c); s != nullptr && s->getName() == "Banks and categories") pin = s;
+    });
+    REQUIRE ((list && pin));
+    for (int i = 0; i < 200 && list->numRows() == 0; ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (25);
+    REQUIRE (list->numRows() == 600);
+    quick = dynamic_cast<ui::SectionView*> (panel.getComponentAt (35, 72));
+    REQUIRE (quick != nullptr);
+    auto top = [&] (juce::Component& c) { return panel.getLocalPoint (&c, juce::Point<int>()).y; };
+    auto* view = list->findParentComponentOfClass<juce::Viewport>();
+    const int start = top (*quick);
+    REQUIRE (start < 100);
+
+    view->setViewPosition (0, 200);
+    REQUIRE (top (*quick) == start - 200);   // the default: everything scrolls
+
+    panel.showSettings (true);
+    pin->onClick (1);
+    panel.showSettings (false);
+    REQUIRE (ShellSettings (temp.dir.getChildFile ("settings.json")).sectionsPinned());
+    view->setViewPosition (0, 0);
+    REQUIRE (view->getHeight() >= 4 * ui::PresetList::kRowHeight);   // presets still have room
+    const int firstRow = top (*list);
+    view->setViewPosition (0, 200);
+    REQUIRE (top (*quick) == start);
+    REQUIRE (top (*list) == firstRow - 200);
+
+    panel.showSettings (true);
+    REQUIRE_FALSE (quick->findParentComponentOfClass<juce::Viewport>()->isVisible());
+    pin->onClick (0);
+    panel.showSettings (false);
+    view->setViewPosition (0, 0);
+    REQUIRE (top (*quick) == start);
+    view->setViewPosition (0, 200);
+    REQUIRE (top (*quick) == start - 200);
+}

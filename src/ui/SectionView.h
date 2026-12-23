@@ -24,6 +24,7 @@ namespace shapershell::ui
 
         std::function<void (int)> onClick, onMenu;
 
+        int titleHeight = 24;   // more when the title row holds buttons
         int dropChipCount = 0;
         std::function<void (juce::String, int)> onPresetDrop;
         bool isInterestedInDragSource (const SourceDetails&) override;
@@ -42,10 +43,10 @@ namespace shapershell::ui
 
     private:
         int chipAt (juce::Point<int>) const;
-        static constexpr int kTitleHeight = 24, kBottomPad = 10, kSidePad = kBrowserInset;
+        static constexpr int kBottomPad = 10, kSidePad = kBrowserInset;
         juce::String title, emptyNote;
         bool showNote = false;
-        int chipsTop() const { return (title.isEmpty() ? 0 : kTitleHeight) + (showNote ? 36 : 0); }
+        int chipsTop() const { return (title.isEmpty() ? 0 : titleHeight) + (showNote ? 36 : 0); }
         juce::StringArray chips;
         juce::Array<juce::Rectangle<int>> rects;
         int selected = -1, dropChip = -1, hover = -1, pressed = -1;

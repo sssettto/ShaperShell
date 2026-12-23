@@ -77,7 +77,15 @@ BrowserPanel::BrowserPanel (PluginProcessor& p, juce::File dataRoot, bool scanSh
         updateSettingsPage();
         if (onSettingsChanged) onSettingsChanged();
     };
-    for (juce::Component* c : { (juce::Component*) &sideChoice, (juce::Component*) &backButton })
+    pinChoice.setTitle ("Banks and categories");
+    pinChoice.setName ("Banks and categories");
+    pinChoice.onClick = [this] (int i)
+    {
+        shellSettings.setSectionsPinned (i == 1);
+        updateSettingsPage();
+        applyPinning();
+    };
+    for (juce::Component* c : { (juce::Component*) &sideChoice, (juce::Component*) &pinChoice, (juce::Component*) &backButton })
         settingsPage.addAndMakeVisible (c);
     addChildComponent (settingsPage);
     addAndMakeVisible (gearButton);
@@ -97,6 +105,10 @@ BrowserPanel::BrowserPanel (PluginProcessor& p, juce::File dataRoot, bool scanSh
     viewport.setViewedComponent (&content, false);
     viewport.setScrollBarsShown (true, false);
     viewport.setScrollBarThickness (kScrollBar);
+    pinnedView.setViewedComponent (&pinnedContent, false);
+    pinnedView.setScrollBarsShown (true, false);
+    pinnedView.setScrollBarThickness (kScrollBar);
+    addChildComponent (pinnedView);
 
     refreshButton.setTooltip ("Re-read banks and ShaperBox's presets");
     collapseButton.setTooltip ("Close the drawer");
@@ -120,7 +132,10 @@ BrowserPanel::BrowserPanel (PluginProcessor& p, juce::File dataRoot, bool scanSh
     banks.addAndMakeVisible (importButton);
     banks.addAndMakeVisible (newBankButton);
     for (auto* button : { &importButton, &newBankButton })
-        button->setColour (juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
+        // Between the panel and the bank chips, so these read as buttons but not as banks.
+        button->setColour (juce::TextButton::buttonColourId,
+                           Palette::current().shelf.interpolatedWith (Palette::current().chip, 0.5f));
+    banks.titleHeight = 30;
     importButton.onClick = [this] { chooseImportFolder(); };
     newBankButton.onClick = [this] { createBank(); };
     quick.onClick = [this] (int i)
@@ -185,6 +200,7 @@ BrowserPanel::BrowserPanel (PluginProcessor& p, juce::File dataRoot, bool scanSh
     currentButton.setMouseCursor (juce::MouseCursor::PointingHandCursor);
     newPresetButton.setColour (juce::TextButton::buttonColourId, Palette::current().shelf);
 
+    applyPinning();
     updateFooter();
     refresh (scanShaperBox);
 }
@@ -435,9 +451,20 @@ void BrowserPanel::updateSections()
     }
 }
 
+void BrowserPanel::applyPinning()
+{
+    sectionsPinned = shellSettings.sectionsPinned();
+    auto& sectionsHome = sectionsPinned ? pinnedContent : content;
+    for (auto* section : { &quick, &banks, &shaperBox, &subs }) sectionsHome.addChildComponent (*section);
+    auto& headingHome = sectionsPinned ? (juce::Component&) *this : content;
+    for (juce::Component* c : { (juce::Component*) &listTitle, (juce::Component*) &newPresetButton, (juce::Component*) &bankActions })
+        headingHome.addChildComponent (c);
+    layoutContent();
+}
+
 void BrowserPanel::layoutContent()
 {
-    const int w = juce::jmax (100, viewport.getWidth() - kScrollBar);
+    const int w = juce::jmax (100, body.getWidth() - kScrollBar);
     int y = 11;
     for (auto* section : { &quick, &banks, &shaperBox, &subs })
     {
@@ -445,21 +472,40 @@ void BrowserPanel::layoutContent()
         section->setBounds (0, y, w, section->heightForWidth (w));
         y += section->getHeight() + 3;
     }
-    newBankButton.setBounds (w - 84, 0, 78, 23);
-    importButton.setBounds (w - 171, 0, 84, 23);
+    int edge = w - kBrowserInset;
+    for (auto* button : { &newBankButton, &importButton })
+    {
+        const int width = 18 + (int) std::ceil (juce::GlyphArrangement::getStringWidth (type::control(), button->getButtonText()));
+        button->setBounds (edge - width, 4, width, 22);
+        edge -= width + kChipGap;
+    }
+
+    pinnedView.setVisible (sectionsPinned && ! settingsShown);
+    if (sectionsPinned)
+    {
+        // Always leave room for a few presets, however many banks there are.
+        const int room = juce::jmax (0, body.getHeight() - 52 - 4 * PresetList::kRowHeight);
+        pinnedContent.setSize (w, y);
+        pinnedView.setBounds (body.withHeight (juce::jmin (y, room)));
+        y = pinnedView.getBottom();
+        viewport.setBounds (body.withTop (juce::jmin (body.getBottom(), y + 52)));
+    }
+    else viewport.setBounds (body);
 
     const bool bankView = viewedBank() != nullptr;
     for (auto* button : { &prevButton, &nextButton, &randomButton })
         button->setEnabled (list.numRows() > 0);
     list.canDrop = bankView;
-    newPresetButton.setVisible (bankView);
-    bankActions.setVisible (bankView);
+    const bool showHeading = ! (sectionsPinned && settingsShown);
+    listTitle.setVisible (showHeading);
+    newPresetButton.setVisible (bankView && showHeading);
+    bankActions.setVisible (bankView && showHeading);
 
     const int right = w - 4;
     listTitle.setBounds (kBrowserInset, y, right - kBrowserInset - (bankView ? 119 : 0), 52);
     newPresetButton.setBounds (right - 115, y + 12, 83, 28);
     bankActions.setBounds (right - 28, y + 12, 28, 28);
-    list.setBounds (0, y + 52, w, list.preferredHeight());
+    list.setBounds (0, sectionsPinned ? 0 : y + 52, w, list.preferredHeight());
     content.setSize (w, list.getBottom());
     repaint();
 }
@@ -1304,7 +1350,11 @@ void BrowserPanel::updateSettingsPage()
     const int w = juce::jmax (100, settingsPage.getWidth());
     int y = 6;
     sideChoice.setBounds (0, y, w, sideChoice.heightForWidth (w));
-    y += sideChoice.getHeight() + 12;
+    y += sideChoice.getHeight() + 3;
+    pinChoice.setChips ({ "Scroll with presets", "Stay in place" });
+    pinChoice.setSelected (shellSettings.sectionsPinned() ? 1 : 0);
+    pinChoice.setBounds (0, y, w, pinChoice.heightForWidth (w));
+    y += pinChoice.getHeight() + 12;
     backButton.setBounds (10, y, 130, 26);
 }
 
@@ -1317,7 +1367,7 @@ void BrowserPanel::paint (juce::Graphics& g)
 {
     const auto& p = Palette::current();
     g.fillAll (p.background);
-    const int top = settingsShown ? getHeight() : viewport.getY() + content.getY() + listTitle.getY();
+    const int top = settingsShown ? getHeight() : (sectionsPinned ? 0 : viewport.getY() + content.getY()) + listTitle.getY();
     g.setColour (p.panel);
     g.fillRect (0, 0, getWidth(), juce::jmax (0, top));
     g.setGradientFill (juce::ColourGradient (p.headingTop, 0, (float) top, p.background, 0, (float) top + 52, false));
@@ -1368,7 +1418,7 @@ void BrowserPanel::resized()
     undoButton.setBounds (footer.removeFromRight (54).reduced (2));
     undoLabel.setBounds (footer);
 
-    viewport.setBounds (r);
+    body = r;
     settingsPage.setBounds (r);
     updateSettingsPage();
     layoutContent();
