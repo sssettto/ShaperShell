@@ -968,16 +968,16 @@ void BrowserPanel::chooseImportFolder()
 {
     auto start = juce::File ("/Volumes").isDirectory() ? juce::File ("/Volumes")
                                                        : juce::File::getSpecialLocation (juce::File::userHomeDirectory);
-    chooser = std::make_unique<juce::FileChooser> ("Choose a bank folder to import", start);
+    chooser = std::make_unique<juce::FileChooser> ("Choose one or more bank folders to import", start);
     choosing = true;
     juce::Component::SafePointer<BrowserPanel> safe (this);
-    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories
+                              | juce::FileBrowserComponent::canSelectMultipleItems,
                           [safe] (const juce::FileChooser& fc)
     {
         if (safe == nullptr) return;
         safe->choosing = false;
-        auto f = fc.getResult();
-        if (f.isDirectory()) safe->startImport (f);
+        safe->startImports (fc.getResults());
     });
 }
 
@@ -1014,8 +1014,15 @@ void BrowserPanel::filesDropped (const juce::StringArray& files, int, int)
 {
     dropHighlight = false;
     repaint();
-    juce::Array<juce::File> folders;
-    for (auto& f : files) if (juce::File (f).isDirectory()) folders.add (juce::File (f));
+    juce::Array<juce::File> dropped;
+    for (auto& f : files) dropped.add (juce::File (f));
+    startImports (std::move (dropped));
+}
+
+// One folder asks for the bank's name; several are named after their folders.
+void BrowserPanel::startImports (juce::Array<juce::File> folders)
+{
+    folders.removeIf ([] (const juce::File& f) { return ! f.isDirectory(); });
     if (folders.size() == 1) { startImport (folders[0]); return; }
     if (folders.isEmpty()) return;
     confirm (*this, "Import " + juce::String (folders.size()) + " banks?",

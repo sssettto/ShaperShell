@@ -94,6 +94,7 @@ namespace ui
         void toggleFavourite (const CatalogEntry*);
         void chooseImportFolder();
         void startImport (const juce::File& folder);
+        void startImports (juce::Array<juce::File> folders);
         void bankMenu (int bankIndex, juce::PopupMenu::Options);
         void saveCurrentToBank();
         void saveCurrent();

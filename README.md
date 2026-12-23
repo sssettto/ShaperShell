@@ -8,8 +8,8 @@ editor as-is. Next to it is a browser that:
 
 - scrolls, and wraps bank names onto as many rows as they need
 - can keep the banks and categories in place while the presets scroll (in the gear settings)
-- imports a bank by choosing or dragging in a folder (`.fst`, `.fxp`, `.vstpreset`, `.aupreset`),
-  without changing the folder
+- imports banks by choosing or dragging in one or more folders (`.fst`, `.fxp`, `.vstpreset`, `.aupreset`),
+  without changing the folders
 - searches every preset at once: your banks, ShaperBox's categories, community and your own presets
 - keeps favourites and recently used presets across all banks
 - shuffles through each distinct preset in the current list once before repeating, without scrolling.
