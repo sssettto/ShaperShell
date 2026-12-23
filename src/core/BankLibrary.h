@@ -30,7 +30,7 @@ namespace shapershell
     public:
         using TrashFn = std::function<bool (const juce::File&)>;
 
-        static juce::File defaultRoot();   // ~/Music/ShaperShell/Banks
+        static juce::File defaultRoot();   // ~/Music/Unbox/Banks
         explicit BankLibrary (juce::File root = defaultRoot(), TrashFn trash = {});
 
         juce::Array<BankInfo> banks() const;

@@ -1,4 +1,4 @@
-# ShaperShell for macOS
+# Unbox for macOS
 
 Ship one Developer ID signed and notarized installer for Apple silicon on
 macOS 13 or later. The current project version is a development version.
@@ -7,11 +7,11 @@ Packages marked LOCAL-ONLY are unsigned installer rehearsals. Never publish them
 ## Installing and updating
 
 1. Install and activate Cableguys ShaperBox 3 with its AU and VST3 in the default locations.
-   The ShaperShell AU loads the ShaperBox AU. The VST3 looks for
+   The Unbox AU loads the ShaperBox AU. The VST3 looks for
    `/Library/Audio/Plug-Ins/VST3/ShaperBox 3.vst3`.
 2. Save your work and quit audio applications. Double-click the released
-   ShaperShell package and follow macOS Installer.
-3. Reopen your DAW and search for ShaperShell under audio effects. If necessary,
+   Unbox package and follow macOS Installer.
+3. Reopen your DAW and search for Unbox under audio effects. If necessary,
    enable the desired format and rescan plug-ins. Run the DAW natively on Apple silicon.
 
 Updates use the same installer. Each account installs its own copy. The installer
@@ -19,10 +19,10 @@ contains no installation scripts and does not check for a ShaperBox licence.
 It explains the prerequisite before installation.
 
 To uninstall, quit audio applications and remove just these bundles via Finder
-using **Go → Go to Folder**. Leave `~/Music/ShaperShell` in place to keep your data.
+using **Go → Go to Folder**. Leave `~/Music/Unbox` in place to keep your data.
 
-- `~/Library/Audio/Plug-Ins/Components/ShaperShell.component`
-- `~/Library/Audio/Plug-Ins/VST3/ShaperShell.vst3`
+- `~/Library/Audio/Plug-Ins/Components/Unbox.component`
+- `~/Library/Audio/Plug-Ins/VST3/Unbox.vst3`
 
 ## Maintainer rehearsal
 
@@ -54,7 +54,7 @@ distinct package receipts. Keep their package IDs stable across updates.
 
 ## Public release
 
-First agree on licensing for ShaperShell and JUCE, review bundled assets,
+First agree on licensing for Unbox and JUCE, review bundled assets,
 finish the manual Live checks in [gate results](gate-results.md), update the
 CMake project version, and test the exact release revision. Use a clean build
 tree configured as above. The following command builds, signs, and **uploads

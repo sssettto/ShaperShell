@@ -1,4 +1,5 @@
 #include "BankLibrary.h"
+#include "UserLists.h"
 #include "Naming.h"
 #include <juce_cryptography/juce_cryptography.h>
 
@@ -49,7 +50,7 @@ namespace
 
 juce::File BankLibrary::defaultRoot()
 {
-    return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("ShaperShell/Banks");
+    return UserLists::defaultRoot().getChildFile ("Banks");
 }
 
 BankLibrary::BankLibrary (juce::File root, TrashFn trash)

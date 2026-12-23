@@ -210,9 +210,9 @@ namespace
         juce::String id;
         if (f == Format::AU) { fmt = std::make_unique<juce::AudioUnitPluginFormat>(); id = "AudioUnit:Effects/aumf,SpSh,Seto"; }
         else { fmt = std::make_unique<juce::VST3PluginFormat>();
-               id = juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile ("Library/Audio/Plug-Ins/VST3/ShaperShell.vst3").getFullPathName(); }
+               id = juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile ("Library/Audio/Plug-Ins/VST3/Unbox.vst3").getFullPathName(); }
         fmt->findAllTypesForFile (found, id);
-        if (found.isEmpty()) { error = "ShaperShell not found at " + id; return {}; }
+        if (found.isEmpty()) { error = "Unbox not found at " + id; return {}; }
         juce::AudioPluginFormatManager fm;
         fm.addFormat (std::move (fmt));
         auto inst = fm.createPluginInstance (*found[0], 44100.0, 512, error);
@@ -865,7 +865,7 @@ static int checkInstalled (const juce::StringArray& args)
     {
         juce::VST3PluginFormat vst;
         vst.findAllTypesForFile (found, juce::File::getSpecialLocation (juce::File::userHomeDirectory)
-            .getChildFile ("Library/Audio/Plug-Ins/VST3/ShaperShell.vst3").getFullPathName());
+            .getChildFile ("Library/Audio/Plug-Ins/VST3/Unbox.vst3").getFullPathName());
     }
     else
     {
@@ -873,7 +873,7 @@ static int checkInstalled (const juce::StringArray& args)
         for (const auto& id : au.searchPathsForPlugins ({}, false, false))
             if (id.contains ("SpSh") && id.contains ("Seto")) au.findAllTypesForFile (found, id);
     }
-    if (found.size() != 1 || found[0]->name != "ShaperShell") return 1;
+    if (found.size() != 1 || found[0]->name != "Unbox") return 1;
     juce::AudioPluginFormatManager manager;
     juce::addDefaultFormatsToManager (manager);
     juce::String error;

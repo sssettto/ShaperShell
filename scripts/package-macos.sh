@@ -31,12 +31,12 @@ version=$(awk '/^project\(ShaperShell VERSION / {print $3}' CMakeLists.txt)
 
 component() {
     local format=$1 folder=$2 ext=$3 id=$4
-    local root="$tmp/$format" name="ShaperShell.$ext"
+    local root="$tmp/$format" name="Unbox.$ext"
     local bundle="$root/$name" plist="$tmp/$format.plist"
     mkdir "$root"
     ditto --norsrc --noextattr "$src/$format/$name" "$bundle"
     [[ $(plutil -extract CFBundleShortVersionString raw "$bundle/Contents/Info.plist") == "$version" ]] || fail "Rebuild $format for $version"
-    lipo "$bundle/Contents/MacOS/ShaperShell" -verify_arch arm64
+    lipo "$bundle/Contents/MacOS/Unbox" -verify_arch arm64
     if [[ -z $suffix ]]; then
         codesign --force --options runtime --timestamp --sign "Developer ID Application: $DEVELOPER_ID" "$bundle"
     fi
@@ -49,14 +49,14 @@ component() {
 component AU Components component au
 component VST3 VST3 vst3 vst3
 
-name="ShaperShell-$version-arm64$suffix.pkg"
+name="Unbox-$version-arm64$suffix.pkg"
 pkg="$tmp/$name"
 productbuild --distribution packaging/Distribution.xml --resources packaging/resources \
     --package-path "$tmp" ${sign[@]+"${sign[@]}"} "$pkg"
 pkgutil --expand-full "$pkg" "$tmp/check"
 for pair in AU:component VST3:vst3; do
     format=${pair%:*}
-    bundle="ShaperShell.${pair#*:}"
+    bundle="Unbox.${pair#*:}"
     unpacked="$tmp/check/$format.pkg/Payload/$bundle"
     diff -qr "$tmp/$format/$bundle" "$unpacked"
     codesign --verify --strict "$unpacked"

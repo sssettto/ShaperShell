@@ -35,7 +35,13 @@ juce::String presetKey (const juce::MemoryBlock& blob)
 
 juce::File UserLists::defaultRoot()
 {
-    return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("ShaperShell");
+    return rootIn (juce::File::getSpecialLocation (juce::File::userMusicDirectory));
+}
+
+juce::File UserLists::rootIn (const juce::File& music)
+{
+    const auto root = music.getChildFile ("Unbox"), old = music.getChildFile ("ShaperShell");
+    return ! root.isDirectory() && old.isDirectory() ? old : root;
 }
 
 UserLists::UserLists (juce::File r)

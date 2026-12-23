@@ -86,3 +86,14 @@ TEST_CASE ("legacy favourites and recents are rekeyed without losing order")
     REQUIRE (reopened.favourites() == juce::StringArray { "bank:one", "sb:other" });
     REQUIRE (reopened.recent() == juce::StringArray { "bank:two", "bank:one" });
 }
+
+TEST_CASE("data lives in Unbox, or in ShaperShell when only the old folder exists")
+{
+    testutil::TempDir t;
+    const auto unbox = t.dir.getChildFile ("Unbox"), old = t.dir.getChildFile ("ShaperShell");
+    REQUIRE (UserLists::rootIn (t.dir) == unbox);
+    REQUIRE (old.createDirectory());
+    REQUIRE (UserLists::rootIn (t.dir) == old);
+    REQUIRE (unbox.createDirectory());
+    REQUIRE (UserLists::rootIn (t.dir) == unbox);
+}

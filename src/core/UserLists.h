@@ -12,7 +12,8 @@ namespace shapershell
     class UserLists
     {
     public:
-        static juce::File defaultRoot();   // ~/Music/ShaperShell
+        static juce::File defaultRoot();   // ~/Music/Unbox
+        static juce::File rootIn (const juce::File& music);   // or ShaperShell, the plugin's first name, if only that exists
         explicit UserLists (juce::File root = defaultRoot());
 
         bool isFavourite (const juce::String& key) const;

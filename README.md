@@ -1,9 +1,9 @@
-# ShaperShell
+# Unbox
 
 An AU/VST3 plugin for macOS that hosts your own installed copy of **ShaperBox 3** and puts a
 better preset browser beside it.
 
-ShaperBox's editor and sound are untouched: ShaperShell loads the real plugin and shows its
+ShaperBox's editor and sound are untouched: Unbox loads the real plugin and shows its
 editor as-is. Next to it is a browser that:
 
 - scrolls, and wraps bank names onto as many rows as they need
@@ -29,7 +29,7 @@ editor as-is. Next to it is a browser that:
   patterns. It doesn't limit the output level.
 - exports a bank as a folder of `.fxp` files
 
-ShaperShell needs ShaperBox 3 installed and licensed on the same Mac. It doesn't include or
+Unbox needs ShaperBox 3 installed and licensed on the same Mac. It doesn't include or
 change any part of ShaperBox. It reads ShaperBox's preset library but never writes to it.
 
 **Not affiliated with or endorsed by Cableguys.** ShaperBox is a product of Cableguys.
@@ -52,8 +52,11 @@ The plugins are copied to `~/Library/Audio/Plug-Ins/Components` and `~/Library/A
 
 ## Where things are kept
 
-- Imported banks: `~/Music/ShaperShell/Banks`
-- Favourites and recently used: `~/Music/ShaperShell/favourites.json`, `recent.json`
+- Imported banks: `~/Music/Unbox/Banks`
+- Favourites and recently used: `~/Music/Unbox/favourites.json`, `recent.json`
+
+Unbox was first called ShaperShell. If you have `~/Music/ShaperShell` and no `~/Music/Unbox`, it
+keeps using the old folder. The code and build targets still use the old name.
 
 ## Tests
 

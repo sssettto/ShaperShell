@@ -2,7 +2,8 @@ option(SHAPERSHELL_INSTALL_AFTER_BUILD "Copy plug-ins into the current account a
 
 juce_add_plugin(ShaperShell
     COMPANY_NAME "seto"
-    PRODUCT_NAME "ShaperShell"
+    PRODUCT_NAME "Unbox"
+    # First called ShaperShell. Hosts find saved instances by these codes, so they stay.
     BUNDLE_ID "com.seto.shapershell"
     PLUGIN_MANUFACTURER_CODE Seto
     PLUGIN_CODE SpSh
