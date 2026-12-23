@@ -1,6 +1,7 @@
 #include "ChainHabits.h"
 #include "StateInfo.h"
 #include <cmath>
+#include <mutex>
 
 namespace shapershell
 {
@@ -63,16 +64,25 @@ const juce::StringArray& ChainCache::modulesOf (const juce::File& preset)
         juce::MemoryBlock state;
         item = { modified, preset.loadFileAsData (state) ? activeModules (state) : juce::StringArray() };
         item.modules.removeString ("oscilloscope");
-        changed = true;
+        dirty.insert (preset.getFullPathName());
     }
     return item.modules;
 }
 
 void ChainCache::save()
 {
-    if (! changed) return;
+    if (dirty.empty() || file == juce::File()) return;
+    // Instances can open the same cache before either has finished its scan.
+    static std::mutex writers;
+    const std::lock_guard<std::mutex> local (writers);
+    juce::InterProcessLock lock ("ShaperShellChains-" + juce::String::toHexString (file.getFullPathName().hashCode64()));
+    if (! lock.enter (1000)) return; // leave dirty entries queued for the next scan
+    ChainCache merged (file);
+    for (const auto& path : dirty)
+        if (juce::File (path).getLastModificationTime().toMilliseconds() == items[path].modified)
+            merged.items[path] = items[path];
     juce::DynamicObject::Ptr o (new juce::DynamicObject());
-    for (const auto& [path, item] : items)
+    for (const auto& [path, item] : merged.items)
     {
         if (! juce::File (path).existsAsFile()) continue;
         auto* v = new juce::DynamicObject();
@@ -81,7 +91,9 @@ void ChainCache::save()
         o->setProperty (path, juce::var (v));
     }
     file.getParentDirectory().createDirectory();
-    changed = ! file.replaceWithText (juce::JSON::toString (juce::var (o.get()), true));
+    if (file.replaceWithText (juce::JSON::toString (juce::var (o.get()), true)))
+        dirty.clear();
+    lock.exit();
 }
 
 void ChainHabits::learn (const juce::StringArray& chain)

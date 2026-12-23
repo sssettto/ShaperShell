@@ -8,6 +8,7 @@
 #include "core/RandomPicker.h"
 #include "core/ShellSettings.h"
 #include "plugin/RandomChain.h"
+#include "plugin/AuditionHistory.h"
 
 namespace shapershell
 {
@@ -84,7 +85,10 @@ namespace ui
         void rememberAudition (const juce::String& previousId);
         std::vector<int> chainEntries() const;
         void makeChain();
-        juce::String newChainName();
+        struct Generation;
+        bool generating = false;
+        void continueChain (std::shared_ptr<Generation>);
+        void applyChain (const RandomChain&, const juce::String& name);
         void chainMenu();
         void updateChainTooltip();
         void toggleFavourite (const CatalogEntry*);
@@ -112,7 +116,8 @@ namespace ui
         struct UnsavedSound
         {
             juce::MemoryBlock state, baseline;
-            juce::String id, name;
+            juce::String id, name, recipe;
+            unsigned restored;
             double expires = 0;
         };
         std::optional<UnsavedSound> undo;
@@ -128,18 +133,9 @@ namespace ui
         ShellSettings shellSettings;
         bool settingsShown = false;
         RandomPicker picker;
-        // What the curved arrows step through. A chain isn't saved anywhere else, so its sound
-        // is kept here; a preset is found again by its id.
-        struct Audition
-        {
-            juce::String id, savedAs;
-            juce::MemoryBlock chain;
-            juce::String recipe, name;   // a chain's
-            bool browsed = false;   // chosen from the list, kept so a chain isn't lost
-            bool is (const juce::String& current) const { return id == current || (savedAs.isNotEmpty() && savedAs == current); }
-        };
-        std::vector<Audition> auditions;
-        int auditionIndex = -1;
+        std::vector<AuditionHistory::Audition>& auditions;
+        int& auditionIndex;
+        void syncHistory();
         ChainWorkshop workshop;
         juce::Random chainRandom;
         // Learned from the banks on the background thread after each catalog build.

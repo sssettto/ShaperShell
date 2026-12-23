@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_core/juce_core.h>
 #include <map>
+#include <set>
 #include <vector>
 
 namespace shapershell
@@ -22,7 +23,7 @@ namespace shapershell
         struct Item { juce::int64 modified = 0; juce::StringArray modules; };
         juce::File file;
         std::map<juce::String, Item> items;
-        bool changed = false;
+        std::set<juce::String> dirty;
     };
 
     // What a set of presets has in common: how long their chains are, which modules they use,

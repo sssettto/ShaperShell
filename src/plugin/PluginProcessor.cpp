@@ -128,7 +128,10 @@ void PluginProcessor::getStateInformation (juce::MemoryBlock& dest)
         return;
     }
     const juce::ScopedLock sl (shellLock);
-    dest = ShaperShellState::pack (sb.getState(), shell);
+    auto saved = shell.clone();
+    if (saved["presetId"].toString().startsWith ("chain:") && ! baseline.isEmpty())
+        saved.getDynamicObject()->setProperty ("chainBaseline", baseline.toBase64Encoding());
+    dest = ShaperShellState::pack (sb.getState(), saved);
 }
 
 void PluginProcessor::setStateInformation (const void* data, int size)
@@ -142,7 +145,16 @@ void PluginProcessor::setStateInformation (const void* data, int size)
         const juce::ScopedLock sl (shellLock);
         shell = block.isObject() ? block : juce::var (new juce::DynamicObject());
         baseline.reset();
-        needsBaseline = true;
+        if (shell["presetId"].toString().startsWith ("chain:"))
+        {
+            auto encoded = shell["chainBaseline"].toString();
+            // Older projects only have the live sound. Use it as the starting point.
+            if (encoded.isEmpty() || ! baseline.fromBase64Encoding (encoded) || baseline.isEmpty())
+                baseline = host::unwrapFromShaperBox (sbState, sb.format());
+        }
+        shell.getDynamicObject()->removeProperty ("chainBaseline");
+        needsBaseline = baseline.isEmpty();
+        ++restores;
         ++revision;
     }
     sb.setState (sbState);

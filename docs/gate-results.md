@@ -84,4 +84,44 @@ The Ableton interaction check is pending. Check closed-handle navigation, edited
 
 `sbprobe chains <n> [au|vst3]` builds chains from the installed library, loads each into ShaperBox and checks that the modules, order and settings survive. 800 chains (400 AU, 400 VST3) all did. Before the fix, 25 of 720 lost a drawn shape: shapes linked to a preset's user wave slots reload from the slot, so chains unlink them. A chain took about 220 ms with four probes running at once.
 
-Not yet checked in Ableton.
+The release candidate checks below include Ableton.
+
+## Random chain release candidate checks
+
+Release build on Apple silicon with ShaperBox 3.6.3. All 124 tests passed with
+`SHAPERSHELL_REAL_BANKS=1`, including the USB and live library fixtures. Both installed
+bundles matched the Release output, verified with codesign, and opened in the test host.
+AU validation passed. Three seconds of seeded input with MIDI, sidechain and Noise
+disabled gave zero peak difference for both installed wrappers against ShaperBox.
+
+Run `SHAPERSHELL_STRESS_AUDIO=1 sbprobe chains 100 au` and repeat with `vst3`.
+The probe sends seeded noise, sidechain clicks and MIDI into ShaperBox for two seconds
+per generated chain at 44.1 kHz, 512 samples per block, 120 BPM. It pumps messages
+for 250 ms before rendering to allow asynchronous resources to load.
+
+| Format | State mismatches | Silent | Nonfinite | Peaks above 0 dBFS | Highest peak | Mean build |
+|---|---:|---:|---:|---:|---:|---:|
+| AU | 0 | 0 | 0 | 11/100 | 2.595 | 136 ms |
+| VST3 | 0 | 0 | 0 | 10/100 | 2.595 | 118 ms |
+
+Build times measure the synchronous workshop under concurrent probe load. The UI
+runs planning, file reads, validation and assembly on the worker and yields between
+hosted conversions. Times above do not measure UI stalls. Both 1× and 2× captures
+completed for the isolated drawer and hosted editor.
+
+An earlier unseeded run without a settling interval had two silent renders out of
+100, both using send reverbs. The different samples do not establish the cause.
+Allow headroom when auditioning. No gain adjustment or output limiter was added.
+
+Fresh Ableton Live 12.4.17, installed VST3, 44.1 kHz, 120 BPM. A temporary
+JUCE drawer probe generated two chains for disposable Live sets. With a
+−40.8 dB pulse and the track muted downstream, Live measured −36.3 dB
+for the DynVerb SEND chain and −28.2 dB for Motionverb SEND. Both saved
+sets retained the original chain ID, name, recipe and baseline. Live reported
+the DynVerb editor opening and closing during playback. Reopening the saved
+DynVerb set reproduced the −36.3 dB peak. These are meter checks only.
+
+Still pending in Live's floating editor during looping playback: generate a
+chain, inspect its recipe, edit it, generate again and Undo to recover the edit.
+Repeat after closing and reopening the editor and after saving and reopening
+the set. The automation could only interact with Live's main window.

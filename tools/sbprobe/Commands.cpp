@@ -601,6 +601,28 @@ static bool checkDialogs (shapershell::ui::Drawer& drawer, const juce::String& p
     return capture ("report", juce::KeyPress::returnKey);
 }
 
+static bool snapshotChain (shapershell::ui::BrowserPanel& panel)
+{
+    if (juce::SystemStats::getEnvironmentVariable ("SHAPERSHELL_SNAPSHOT_CHAIN", {}) != "1") return true;
+    for (auto* child : panel.getChildren())
+        if (auto* b = dynamic_cast<juce::Button*> (child); b && b->getName() == "Random chain")
+        {
+            auto wait = [&]
+            {
+                for (int i = 0; i < 1500 && ! b->isEnabled(); ++i)
+                    juce::MessageManager::getInstance()->runDispatchLoopUntil (10);
+                return b->isEnabled();
+            };
+            if (! wait()) return false;
+            const auto start = juce::Time::getMillisecondCounterHiRes();
+            b->onClick();
+            if (! wait()) return false;
+            std::cout << "Chain request " << juce::Time::getMillisecondCounterHiRes() - start << " ms\n";
+            return true;
+        }
+    return false;
+}
+
 // Capture only the probe's own window, including the native hosted editor.
 static int captureEditor (shapershell::PluginEditor& editor, const juce::String& path, bool open)
 {
@@ -620,6 +642,7 @@ static int captureEditor (shapershell::PluginEditor& editor, const juce::String&
     auto& drawer = editor.getDrawer();
     auto* loop = juce::MessageManager::getInstance();
     loop->runDispatchLoopUntil (5000);
+    if (! snapshotChain (drawer.panel())) return 1;
     const auto size = editor.getLocalBounds();
     using Logic = shapershell::ui::DrawerLogic;
     const juce::Rectangle<int> expected (Logic::drawerX (drawer.side(), size.getWidth(), open ? 1.0f : 0.0f),
@@ -673,6 +696,7 @@ static int captureEditor (shapershell::PluginEditor& editor, const juce::String&
     if (ready && open && menuKind.isNotEmpty())
     {
         auto& panel = drawer.panel();
+        const auto bankPoint = panel.localPointToGlobal (juce::Point<int> (35, 130));
         if (menuKind == "preset" || menuKind == "copy")
         {
             auto* list = dynamic_cast<shapershell::ui::PresetList*> (panel.getComponentAt (52, panel.getHeight() - 90));
@@ -689,7 +713,7 @@ static int captureEditor (shapershell::PluginEditor& editor, const juce::String&
         {
             auto* banks = dynamic_cast<shapershell::ui::SectionView*> (panel.getComponentAt (35, 130));
             if (banks == nullptr || banks->getSelected() < 0 || ! banks->onMenu) return 2;
-            banks->onMenu (banks->getSelected());
+            banks->onMenu (banks->getSelected(), bankPoint);
         }
         auto* menu = juce::Component::getCurrentlyModalComponent();
         if (menu != nullptr && menuKind == "copy")
@@ -698,6 +722,11 @@ static int captureEditor (shapershell::PluginEditor& editor, const juce::String&
             menu->keyPressed (juce::KeyPress (juce::KeyPress::rightKey));
             auto* child = juce::Component::getCurrentlyModalComponent();
             menu = child != menu ? child : nullptr;
+        }
+        if (menu != nullptr && menuKind == "bank")
+        {
+            std::cout << "Bank click " << bankPoint.toString() << " menu " << menu->getScreenBounds().toString() << std::endl;
+            if (! menu->getScreenBounds().expanded (8).contains (bankPoint)) menu = nullptr;
         }
         const auto result = menu != nullptr ? saveSnapshot (*menu, path) : 1;
         juce::PopupMenu::dismissAllActiveMenus();
@@ -769,13 +798,9 @@ static int uiSnap (const juce::StringArray& a)
 
     if (section == "settings") panel.showSettings (true);
     juce::MessageManager::getInstance()->runDispatchLoopUntil (6000);
-    if (juce::SystemStats::getEnvironmentVariable ("SHAPERSHELL_SNAPSHOT_CHAIN", {}) == "1")
-        for (auto* child : panel.getChildren())
-            if (auto* button = dynamic_cast<juce::Button*> (child); button != nullptr && button->getName() == "Random chain")
-            {
-                button->onClick();
-                std::cout << proc.getShellSetting ("chainRecipe").toString() << std::endl;
-            }
+    if (! snapshotChain (panel)) return 1;
+    if (proc.currentPresetId().startsWith ("chain:"))
+        std::cout << proc.getShellSetting ("chainRecipe").toString() << std::endl;
     if (juce::SystemStats::getEnvironmentVariable ("SHAPERSHELL_SNAPSHOT_CHAIN_MENU", {}) == "1")
     {
         for (auto* child : panel.getChildren())
@@ -919,10 +944,14 @@ static int chains (const juce::StringArray& a)
     host::HostedShaperBox box;
     juce::String error;
     if (! box.load (format, 44100, 512, error)) return 1;
-    juce::Random rng;
+    juce::Random rng (20261223);
     int bad = 0;
     double slowest = 0, total = 0;
     const int count = a[0].getIntValue();
+    if (count <= 0) return 2;
+    const bool stress = juce::SystemStats::getEnvironmentVariable ("SHAPERSHELL_STRESS_AUDIO", {}) == "1";
+    int silent = 0, nonfinite = 0, over = 0;
+    float peak = 0;
     for (int n = 0; n < count; ++n)
     {
         const auto t = juce::Time::getMillisecondCounterHiRes();
@@ -931,6 +960,27 @@ static int chains (const juce::StringArray& a)
         total += ms; slowest = juce::jmax (slowest, ms);
         const bool loaded = ! chain.state.isEmpty() && box.setPresetBlob (chain.state);
         const auto back = loaded ? host::unwrapFromShaperBox (box.getState(), format) : juce::MemoryBlock();
+        if (loaded && stress)
+        {
+            // Offline rendering can outrun asynchronous impulse-response loading.
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (250);
+            const auto audio = render (*box.instance(), 2.0, true, true);
+            float highest = 0;
+            bool finite = true;
+            for (int ch = 0; ch < audio.getNumChannels(); ++ch)
+                for (int i = 0; i < audio.getNumSamples(); ++i)
+                {
+                    const float value = audio.getSample (ch, i);
+                    finite = finite && std::isfinite (value);
+                    highest = std::max (highest, std::abs (value));
+                }
+            peak = std::max (peak, highest);
+            nonfinite += ! finite;
+            silent += highest < 1.0e-6f;
+            over += highest > 1;
+            if (! finite || highest < 1.0e-6f || highest > 1)
+                std::cout << "Audio peak " << highest << " finite " << finite << " " << chain.recipe.joinIntoString (", ") << "\n";
+        }
         if (loaded && chainOrder (back) == chainOrder (chain.state) && sameSound (chain.state, back)) continue;
         ++bad;
         std::cout << "BAD " << (! loaded ? "not built" : chainOrder (back) != chainOrder (chain.state) ? "order" : "settings")
@@ -940,6 +990,11 @@ static int chains (const juce::StringArray& a)
             fileArg (a[2]).getChildFile (juce::String (n) + "-built.sbstate").replaceWithData (chain.state.getData(), chain.state.getSize());
             fileArg (a[2]).getChildFile (juce::String (n) + "-back.sbstate").replaceWithData (back.getData(), back.getSize());
         }
+    }
+    if (stress)
+    {
+        std::cout << "Audio peak " << peak << ", over full scale " << over << ", silent " << silent << ", nonfinite " << nonfinite << "\n";
+        if (nonfinite || silent) ++bad;
     }
     std::cout << count << " chains, " << bad << " bad, average " << total / count << " ms, slowest " << slowest << " ms" << std::endl;
     return bad == 0 ? 0 : 1;

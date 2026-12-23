@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "host/HostedShaperBox.h"
+#include "AuditionHistory.h"
 #include <functional>
 
 namespace shapershell
@@ -59,6 +60,8 @@ public:
     bool awaitingBaseline() const;
     void restoreBaseline (const juce::MemoryBlock&);
     void adoptSavedPreset (const juce::String& id, const juce::String& name, const juce::MemoryBlock&);
+    AuditionHistory history;
+    unsigned restoreRevision() const { return restores.load(); }
     unsigned presetRevision() const { return revision.load(); }
     juce::String currentPresetId() const;
     juce::String currentPresetName() const;
@@ -80,7 +83,7 @@ private:
     mutable juce::CriticalSection shellLock;
     juce::MemoryBlock baseline;
     bool needsBaseline = true;
-    std::atomic<unsigned> revision { 0 };
+    std::atomic<unsigned> revision { 0 }, restores { 0 };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PluginProcessor)
 };

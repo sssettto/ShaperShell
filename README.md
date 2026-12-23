@@ -19,7 +19,14 @@ editor as-is. Next to it is a browser that:
   learns which modules your banks use, which go together and what order they go in, and a
   wildness setting, from Safe to Chaotic, decides how closely it sticks to that. Each gets a
   name like "Silent Glacier". Hover it to see where each module came from; the curved arrows go
-  back to earlier chains
+  back to earlier chains. History lasts for the plugin instance, including when you close and
+  reopen the editor. Save a chain to a bank if you want to keep it across sessions. A project
+  saves the current sound and its recipe.
+
+  Choosing a different preset while the button says Building cancels the pending result.
+  If you select banks, only those banks supply modules. Choose **The list I'm viewing** to
+  return to using the current list. Wildness controls how closely the chain follows your banks'
+  patterns. It doesn't limit the output level.
 - exports a bank as a folder of `.fxp` files
 
 ShaperShell needs ShaperBox 3 installed and licensed on the same Mac. It doesn't include or

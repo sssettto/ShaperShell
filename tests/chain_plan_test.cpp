@@ -111,3 +111,18 @@ TEST_CASE ("a shape linked to a user wave slot keeps its points in a chain")
     visit (testutil::decodeBlob (chain).getChildWithProperty ("id", "volume"), false);
     REQUIRE (linked == 0);
 }
+
+TEST_CASE ("a rare enabled donor can be found beyond the first eight candidates")
+{
+    auto c = library (std::vector<juce::StringArray> (20, { "pitch", "time" }));
+    juce::Random rng (1);
+    std::vector<int> rows;
+    for (int i = 0; i < 20; ++i) rows.push_back (i);
+    auto plan = planChain (c, rows, {}, Wildness::Balanced, rng);
+    REQUIRE (plan.slots.size() == 2);
+    for (auto& slot : plan.slots)
+    {
+        std::sort (slot.candidates.begin(), slot.candidates.end());
+        REQUIRE (slot.candidates == rows);
+    }
+}

@@ -23,12 +23,10 @@ ChainPlan planChain (const Catalog& catalog, const std::vector<int>& entries, co
     plan.size = juce::jmin (found.size(), (size_t) habits.pickLength (wildness, rng));
     for (const auto& module : habits.pickModules (modules, (int) plan.size, wildness, rng))
     {
-        // A few to try, in case a preset has the module switched off or its file is damaged.
+        // Keep every fallback. A rare enabled donor may be the last candidate.
         auto& presets = found[module];
-        const size_t tries = juce::jmin (presets.size(), (size_t) 8);
-        for (size_t n = 0; n < tries; ++n)
+        for (size_t n = 0; n < presets.size(); ++n)
             std::swap (presets[n], presets[n + (size_t) rng.nextInt ((int) (presets.size() - n))]);
-        presets.resize (tries);
         plan.slots.push_back ({ module, std::move (presets) });
     }
     return plan;

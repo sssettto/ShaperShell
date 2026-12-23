@@ -116,3 +116,21 @@ TEST_CASE ("the chain cache rereads only presets that changed")
     REQUIRE (json.replaceWithText ("{ damaged"));
     REQUIRE (ChainCache (json).modulesOf (preset).isEmpty());
 }
+
+TEST_CASE ("parallel chain caches preserve progress from other instances")
+{
+    testutil::TempDir temp;
+    auto json = temp.dir.getChildFile ("chain-cache.json");
+    ChainCache first (json), second (json);
+    for (auto name : { "A", "B" })
+    {
+        auto file = temp.dir.getChildFile (name);
+        REQUIRE (testutil::fixtures().getChildFile ("state.dat").copyFileTo (file));
+        REQUIRE_FALSE ((file.getFileName() == "A" ? first : second).modulesOf (file).isEmpty());
+    }
+    first.save();
+    second.save();
+    auto saved = juce::JSON::parse (json);
+    REQUIRE (saved.isObject());
+    REQUIRE (saved.getDynamicObject()->getProperties().size() == 2);
+}

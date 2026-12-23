@@ -159,6 +159,14 @@ TEST_CASE ("loaded sounds, a changed master mix and new presets report edit stat
     }
     REQUIRE (p.shaperBox().setPresetBlob (out.getMemoryBlock()));
     REQUIRE (p.isEdited());
+    REQUIRE (p.loadPreset (state, "chain:test", "Test Chain"));
+    REQUIRE (p.shaperBox().setPresetBlob (out.getMemoryBlock()));
+    juce::MemoryBlock project;
+    p.getStateInformation (project);
+    p.setStateInformation (project.getData(), (int) project.getSize());
+    REQUIRE (p.isEdited());
+    REQUIRE (p.shaperBox().setPresetBlob (state));
+    REQUIRE_FALSE (p.isEdited());
     REQUIRE (p.startNewPreset ("Demo", state));
     REQUIRE (p.isEdited());
     REQUIRE (p.currentPresetId() == "new:Demo");
@@ -381,6 +389,9 @@ TEST_CASE ("Random chain builds from the list or ticked banks, and the arrows ke
     for (int i = 0; i < 3; ++i)
     {
         chain->onClick();
+        REQUIRE_FALSE (chain->isEnabled());
+        for (int wait = 0; wait < 150 && ! chain->isEnabled(); ++wait) settle();
+        REQUIRE (chain->isEnabled());
         settle();
         ids.add (proc.currentPresetId());
         sounds.push_back (proc.currentState());
@@ -413,6 +424,26 @@ TEST_CASE ("Random chain builds from the list or ticked banks, and the arrows ke
         REQUIRE (sameSound (proc.currentState(), sounds[(size_t) i]));
     }
     REQUIRE (forward->isEnabled());
+    proc.setShellSetting ("chainRecipe", "Original recipe");
+    REQUIRE (proc.shaperBox().setPresetBlob (sounds[1]));
+    REQUIRE (proc.isEdited());
+    chain->onClick();
+    for (int i = 0; i < 150 && ! chain->isEnabled(); ++i) settle();
+    auto* undo = button ("Undo");
+    REQUIRE (undo != nullptr);
+    REQUIRE (undo->isVisible());
+    undo->onClick();
+    settle();
+    REQUIRE (proc.currentPresetId() == ids[0]);
+    REQUIRE (proc.getShellSetting ("chainRecipe").toString() == "Original recipe");
+    REQUIRE (forward->isEnabled());
+    REQUIRE (proc.isEdited());
+    chain->onClick();
+    panel.step (1);
+    auto chosen = proc.currentPresetId();
+    for (int i = 0; i < 150 && ! chain->isEnabled(); ++i) settle();
+    REQUIRE (chain->isEnabled());
+    REQUIRE (proc.currentPresetId() == chosen);
     proc.onPresetChanged = nullptr;
 }
 
